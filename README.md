@@ -4,6 +4,8 @@
 
 ### Michelle Pretorius, Maya Shaver, Jeffrey W. Doser
 
+Note: FIA data is too large for GitHub and has been shared via Dropbox
+
 #### Rerunning FSI with updated function
 
 + [ ] Calculate FSI across the entire region for each species
