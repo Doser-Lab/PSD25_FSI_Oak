@@ -4,12 +4,12 @@
 
 ### Michelle Pretorius, Maya Shaver, Jeffrey W. Doser
 
-Note: FIA data is too large for GitHub and has been shared via Dropbox
+Note: FIA data is too large for GitHub and has been shared via Dropbox. Tables already contain size class (`SPSC`) and `ECOPROVCD` columns needed for grouping. 
 
 #### Rerunning FSI with updated function
 
 + [ ] Calculate FSI across the entire region for each species
-+ [ ] Calculate FSI for each size class, for each species
++ [ ] Calculate FSI for each size class (`SPSC`), for each species
 + [ ] Calculate FSI grouping by the variable `ECOSUBCD`
 + [ ] Calculate FSI grouping by the variable `ECOPROVCD`
 + [ ] Calculate FSI for each species for each plot, i.e., `byPlot = T`
