@@ -7,15 +7,13 @@ library(rFIA)
 library(dplyr)
 library(parallel)
 
-#set higher to help speed up fsi
-cores <- 4
+cores <- 1
 
 # Download and read FIA data ----------------------------------------------
 
 options(timeout = 7200)
 
-out_dir <- 'results/FSI/'
-data_dir <- 'data/FIA_Data_raw/'
+data_dir <- 'data/FIA_Data/'
 
 states <- c('TX', 'OK', 'KS', 'MN', 'IA', 'MO', 'AR', 'LA', 'WI', 'IL', 
             'MI', 'IN', 'OH', 'KY', 'TN', 'MS', 'AL', 'ME', 'NH', 'VT',
@@ -30,7 +28,7 @@ fia_data$PLOT$PLT_CN <- fia_data$PLOT$CN
 
 # FSI ---------------------------------------------------------------------
 
-#Oak species used for study
+# Oak species used for study
 oak_spcd <- list(
   alba = (802),
   bicolor = (804),
@@ -61,9 +59,9 @@ oak_spcd <- list(
   incana = (842))
 
 results <- vector("list", length(oak_spcd)) # initialize list
-oak_codes_vector <- unlist(oak_spcd) #convert to vector
+oak_codes_vector <- unlist(oak_spcd) # convert to vector
 
-#FSI across the entire region for each species ----------------
+# FSI across the entire region for each species ----------------
 for(value in seq_along(oak_spcd)) {
   print(paste0('Regional FSI: currently on species ', value, 
                ' out of ', length(oak_spcd)))
@@ -77,15 +75,14 @@ for(value in seq_along(oak_spcd)) {
                    treeDomain = SPCD == oak_codes_vector[value])
   
   save(fsi_total, 
-       file = paste0(out_dir, 
-                     names(oak_spcd)[value], '_fsi_full.rda'))
+       file = paste0("results/FSI-Regional/", 
+                     names(oak_spcd)[value], '_fsi_reg.rda'))
 }
 
 rm(fsi_total)
 gc()
 
-#FSI across the entire region for each species ----------------
-#and each size class
+# FSI by size class for each species ----------------
 for(value in seq_along(oak_spcd)) {
   print(paste0('FSI by size class: currently on species ', value, 
                ' out of ', length(oak_spcd)))
@@ -101,14 +98,14 @@ for(value in seq_along(oak_spcd)) {
                 treeDomain = SPCD == oak_codes_vector[value])
   
   save(fsi_sc, 
-       file = paste0(out_dir, 
-                     names(oak_spcd)[value], '_fsi_SizeClass.rda'))
+       file = paste0("results/FSI-SizeClass/", 
+                     names(oak_spcd)[value], '_fsi_sc.rda'))
 }
 
 rm(fsi_sc)
 gc()
 
-#FSI grouped by ECOSUBCD for each species ---------------------
+# FSI grouped by ECOSUBCD for each species ---------------------
 for(value in seq_along(oak_spcd)) {
   print(paste0('FSI by ECOSSUB: currently on species ', value, 
                ' out of ', length(oak_spcd)))
@@ -123,14 +120,14 @@ for(value in seq_along(oak_spcd)) {
                     treeDomain = SPCD == oak_codes_vector[value])
   
   save(fsi_ecosub,
-       file = paste0(out_dir,
-                     names(oak_spcd)[value], '_fsi_ECOSUB.rda'))
+       file = paste0("results/FSI-ECOSUB/",
+                     names(oak_spcd)[value], '_fsi_ecosubB.rda'))
 }
 
 rm(fsi_ecosub)
 gc()
 
-#FSI for each species for each plot ---------------------------
+# FSI for each species for each plot ---------------------------
 for(value in seq_along(oak_spcd)) {
   print(paste0('FSI byPlot: currently on species ', value, 
                ' out of ', length(oak_spcd)))
@@ -145,15 +142,14 @@ for(value in seq_along(oak_spcd)) {
                   treeDomain = SPCD == oak_codes_vector[value])
   
   save(fsi_plot,
-       file = paste0(out_dir,
+       file = paste0("results/FSI-Plot/",
                      names(oak_spcd)[value], '_fsi_plot.rda'))
 }
 
 rm(fsi_plot)
 gc()
 
-#FSI grouped by ECOPROVCD for each species ----------------
-#and each size class 
+# FSI by ECOPROVCD AND size class for each species ----------------
 for(value in seq_along(oak_spcd)) {
   print(paste0('FSI by ECOPROV and size class: currently on species ', value, 
                ' out of ', length(oak_spcd)))
@@ -169,8 +165,8 @@ for(value in seq_along(oak_spcd)) {
                      nCores = cores)
   
   save(fsi_ecoprov, 
-       file = paste0(out_dir, 
-                     names(oak_spcd)[value], '_fsi_SizeClass_ECOPROV.rda'))
+       file = paste0("results/FSI-SizeClass-ECOPROV/", 
+                     names(oak_spcd)[value], '_fsi_sc_ecoprov.rda'))
 }
 
 rm(fsi_ecoprov)
