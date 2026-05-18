@@ -8,7 +8,7 @@ Note: FIA data is too large for GitHub and has been shared via Dropbox. Tables a
 
 #### Rerunning FSI with updated function
 
-+ [ ] Calculate FSI across the entire region for each species
++ [X] Calculate FSI across the entire region for each species
 + [ ] Calculate FSI for each size class (`SPSC`), for each species
 + [ ] Calculate FSI grouping by the variable `ECOSUBCD`
 + [ ] Calculate FSI grouping by the variable `ECOPROVCD`
