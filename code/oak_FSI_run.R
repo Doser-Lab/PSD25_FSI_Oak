@@ -7,7 +7,7 @@ library(rFIA)
 library(dplyr)
 library(parallel)
 
-cores <- 1
+cores <- 4
 
 # Download and read FIA data ----------------------------------------------
 
@@ -24,7 +24,7 @@ fia_data <- readFIA(dir = data_dir,
                     states = states,
                     inMemory = FALSE)
 
-fia_data$PLOT$PLT_CN <- fia_data$PLOT$CN
+# fia_data$PLOT$PLT_CN <- fia_data$PLOT$CN
 
 # FSI ---------------------------------------------------------------------
 
