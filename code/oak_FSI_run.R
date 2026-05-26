@@ -7,13 +7,14 @@ library(rFIA)
 library(dplyr)
 library(parallel)
 
-cores <- 1
+cores <- 4
 
 # Download and read FIA data ----------------------------------------------
 
 options(timeout = 7200)
 
-data_dir <- 'data/FIA_Data/'
+# data_dir <- 'data/FIA_Data/'
+data_dir <- '~/Dropbox/FIA_Data/'
 
 states <- c('TX', 'OK', 'KS', 'MN', 'IA', 'MO', 'AR', 'LA', 'WI', 'IL', 
             'MI', 'IN', 'OH', 'KY', 'TN', 'MS', 'AL', 'ME', 'NH', 'VT',
@@ -22,9 +23,10 @@ states <- c('TX', 'OK', 'KS', 'MN', 'IA', 'MO', 'AR', 'LA', 'WI', 'IL',
 
 fia_data <- readFIA(dir = data_dir, 
                     states = states,
-                    inMemory = TRUE)
+                    inMemory = FALSE, 
+                    nCores = cores)
 
-fia_data$PLOT$PLT_CN <- fia_data$PLOT$CN
+# fia_data$PLOT$PLT_CN <- fia_data$PLOT$CN
 
 # FSI ---------------------------------------------------------------------
 
