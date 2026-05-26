@@ -13,8 +13,7 @@ cores <- 4
 
 options(timeout = 7200)
 
-# data_dir <- 'data/FIA_Data/'
-data_dir <- '~/Dropbox/FIA_Data/'
+data_dir <- 'C:/Users/mpretor/Dropbox/NCSU/Ongoing_Projects/Oak_FSI_Maya/Github/Code/data/FIA_Data/'
 
 states <- c('TX', 'OK', 'KS', 'MN', 'IA', 'MO', 'AR', 'LA', 'WI', 'IL', 
             'MI', 'IN', 'OH', 'KY', 'TN', 'MS', 'AL', 'ME', 'NH', 'VT',
@@ -23,8 +22,7 @@ states <- c('TX', 'OK', 'KS', 'MN', 'IA', 'MO', 'AR', 'LA', 'WI', 'IL',
 
 fia_data <- readFIA(dir = data_dir, 
                     states = states,
-                    inMemory = FALSE, 
-                    nCores = cores)
+                    inMemory = FALSE)
 
 # fia_data$PLOT$PLT_CN <- fia_data$PLOT$CN
 
@@ -76,18 +74,28 @@ for(value in seq_along(oak_spcd)) {
                    returnBetas = TRUE, 
                    treeDomain = SPCD == oak_codes_vector[value])
   
+  betas <- fsi_total$betas
+  
+  saveRDS(betas, 
+          file = paste0("results/FSI-Regional/", 
+                        names(oak_spcd)[value], '_betas.rds'))
+  
   save(fsi_total, 
        file = paste0("results/FSI-Regional/", 
                      names(oak_spcd)[value], '_fsi_reg.rda'))
+  
+  rm(betas)
+  rm(fsi_total)
+  gc()
 }
-
-rm(fsi_total)
-gc()
 
 # FSI by size class for each species ----------------
 for(value in seq_along(oak_spcd)) {
   print(paste0('FSI by size class: currently on species ', value, 
                ' out of ', length(oak_spcd)))
+  
+  current_betas <- readRDS(paste0("results/FSI-Regional/", 
+                                  names(oak_spcd)[value], '_betas.rds'))
   
   fsi_sc <- fsi(db = fia_data,
                 nCores = cores,
@@ -95,44 +103,54 @@ for(value in seq_along(oak_spcd)) {
                 scaleBy = c(FORTYPCD),
                 useSeries = TRUE,
                 mostRecent = TRUE,
-                returnBetas = TRUE,
+                betas = current_betas,
                 grpBy = (SPSC),
                 treeDomain = SPCD == oak_codes_vector[value])
   
   save(fsi_sc, 
        file = paste0("results/FSI-SizeClass/", 
                      names(oak_spcd)[value], '_fsi_sc.rda'))
+  
+  rm(current_betas)
+  rm(fsi_sc)
+  gc()
 }
-
-rm(fsi_sc)
-gc()
 
 # FSI grouped by ECOSUBCD for each species ---------------------
 for(value in seq_along(oak_spcd)) {
   print(paste0('FSI by ECOSSUB: currently on species ', value, 
                ' out of ', length(oak_spcd)))
+  
+  current_betas <- readRDS(paste0("results/FSI-Regional/", 
+                                  names(oak_spcd)[value], '_betas.rds'))
+  
   fsi_ecosub <- fsi(db = fia_data,
                     nCores = cores,
                     method = "ti",
                     scaleBy = c(FORTYPCD),
                     useSeries = TRUE,
                     mostRecent = TRUE,
-                    returnBetas = TRUE,
+                    betas = current_betas,
                     grpBy = (ECOSUBCD),
                     treeDomain = SPCD == oak_codes_vector[value])
   
   save(fsi_ecosub,
        file = paste0("results/FSI-ECOSUB/",
-                     names(oak_spcd)[value], '_fsi_ecosubB.rda'))
+                     names(oak_spcd)[value], '_fsi_ecosub.rda'))
+  
+  rm(current_betas)
+  rm(fsi_ecosub)
+  gc()
 }
-
-rm(fsi_ecosub)
-gc()
 
 # FSI for each species for each plot ---------------------------
 for(value in seq_along(oak_spcd)) {
   print(paste0('FSI byPlot: currently on species ', value, 
                ' out of ', length(oak_spcd)))
+  
+  current_betas <- readRDS(paste0("results/FSI-Regional/", 
+                                  names(oak_spcd)[value], '_betas.rds'))
+  
   fsi_plot <- fsi(db = fia_data,
                   nCores = cores,
                   method = "ti",
@@ -140,28 +158,32 @@ for(value in seq_along(oak_spcd)) {
                   byPlot = TRUE,
                   useSeries = TRUE,
                   mostRecent = TRUE,
-                  returnBetas = TRUE,
+                  betas = current_betas,
                   treeDomain = SPCD == oak_codes_vector[value])
   
   save(fsi_plot,
        file = paste0("results/FSI-Plot/",
                      names(oak_spcd)[value], '_fsi_plot.rda'))
+  
+  rm(current_betas)
+  rm(fsi_plot)
+  gc()
 }
-
-rm(fsi_plot)
-gc()
 
 # FSI by ECOPROVCD AND size class for each species ----------------
 for(value in seq_along(oak_spcd)) {
   print(paste0('FSI by ECOPROV and size class: currently on species ', value, 
                ' out of ', length(oak_spcd)))
   
+  current_betas <- readRDS(paste0("results/FSI-Regional/", 
+                                  names(oak_spcd)[value], '_betas.rds'))
+  
   fsi_ecoprov <- fsi(db = fia_data,
                      method = "ti",
                      scaleBy = c(FORTYPCD),
                      useSeries = TRUE,
                      mostRecent = TRUE,
-                     returnBetas = FALSE,
+                     betas = current_betas,
                      grpBy = c(ECOPROVCD, SPSC),
                      treeDomain = SPCD == oak_codes_vector[value],
                      nCores = cores)
@@ -169,7 +191,8 @@ for(value in seq_along(oak_spcd)) {
   save(fsi_ecoprov, 
        file = paste0("results/FSI-SizeClass-ECOPROV/", 
                      names(oak_spcd)[value], '_fsi_sc_ecoprov.rda'))
+  
+  rm(current_betas)
+  rm(fsi_ecoprov)
+  gc()
 }
-
-rm(fsi_ecoprov)
-gc()
