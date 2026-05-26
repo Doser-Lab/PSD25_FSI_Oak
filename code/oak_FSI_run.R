@@ -13,7 +13,7 @@ cores <- 1
 
 options(timeout = 7200)
 
-data_dir <- 'data/FIA_Data/'
+data_dir <- 'C:/Users/mpretor/Dropbox/NCSU/Ongoing_Projects/Oak_FSI_Maya/Github/Code/data/FIA_Data/'
 
 states <- c('TX', 'OK', 'KS', 'MN', 'IA', 'MO', 'AR', 'LA', 'WI', 'IL', 
             'MI', 'IN', 'OH', 'KY', 'TN', 'MS', 'AL', 'ME', 'NH', 'VT',
@@ -136,7 +136,7 @@ for(value in seq_along(oak_spcd)) {
   
   save(fsi_ecosub,
        file = paste0("results/FSI-ECOSUB/",
-                     names(oak_spcd)[value], '_fsi_ecosubB.rda'))
+                     names(oak_spcd)[value], '_fsi_ecosub.rda'))
   
   rm(current_betas)
   rm(fsi_ecosub)
