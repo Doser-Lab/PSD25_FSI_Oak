@@ -3,6 +3,10 @@
 .RData
 .Ruserdata
 .positai
+<<<<<<< HEAD
 
 data/
 figures/prev_figures/
+=======
+oak_FSI_sizeClass.R
+>>>>>>> a08a5aa34b5b25dec27c864ba3284075aa5cfae9
