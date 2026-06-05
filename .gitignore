@@ -4,6 +4,6 @@
 .Ruserdata
 .positai
 
-data/
+data/FIA_Data/
 figures/prev_figures/
 oak_FSI_sizeClass.R
