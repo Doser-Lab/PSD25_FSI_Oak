@@ -13,4 +13,4 @@ Note: FIA data is too large for GitHub and has been shared via Dropbox. Tables a
 + [X] Calculate FSI grouping by the variable `ECOSUBCD`
 + [X] Calculate FSI grouping by the variable `ECOPROVCD` and `SPSC`
 + [X] Calculate FSI for each species for each plot, i.e., `byPlot = T`
-+ [ ] Calculate FSI grouping by just `ECOPROVCD`
++ [X] Calculate FSI grouping by just `ECOPROVCD`
