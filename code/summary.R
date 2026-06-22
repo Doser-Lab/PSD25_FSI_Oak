@@ -51,6 +51,7 @@ species_order <- fsi_reg_df %>%
                                     paste0("*", species, "*"))) %>%
   pull(formatted_species)
 
+# Declining species for later filtering
 decline_species <- fsi_reg_df %>%
   filter(FSI_STATUS=="Decline") %>%
   pull(species)
@@ -130,7 +131,7 @@ png(filename = "figures/fsi_sc_plot.png",
 fsi_sc_plot
 dev.off()
 
-# Something weird going on with Q. ellipsoidalis....
+# Something weird going on with Q. ellipsoidalis.... seems like highly variable for "rare" species (see later for BAA)
 
 fsi_size_df %>%
   filter(species == "ellipsoidalis")
@@ -187,11 +188,11 @@ eco_fsi_count <- eco_fsi %>%
               values_fill = 0) %>%
   filter(!`NA` == 27) %>%
   mutate(Change = Expand - Decline)
-str(eco_fsi_count)
 
-min(eco_fsi_count$Change)
+
+## FSI net change ECOSUB ---------------------------------------------------
+
 ## Plot changes in the NUMBER of oak species per ecoregion
-
 fsi_eco_net_plot <- ggplot() +
   geom_sf(data = eco_east_merge, 
           color = "lightgrey", 
@@ -223,6 +224,8 @@ png(filename = "figures/fsi_eco_net_plot.png",
     width = 10, height = 8, units = "in", res = 300) 
 fsi_eco_net_plot
 dev.off()
+
+## FSI by species ECOSUB -----------------------------------------------
 
 fsi_ecosub <- eco_fsi %>%
   filter(!is.na(FSI_group)) %>%
@@ -272,6 +275,7 @@ dev.off()
 
 # FSI by ECOPROV and SizeClass -----------------------------------------------
 
+## TPA-ECOPROV for BAA -----------------------------------------------------
 # Find top 5 ECOPROVs per species based on abundance 
 
 tpa_ecoprov_df <- list.files("results/TPA-ECOPROV", "\\.rda$", full.names = TRUE) %>%
@@ -294,6 +298,9 @@ top_baa_ecoprov <- tpa_ecoprov_df %>%
   slice_max(BAA, n=5) %>%
   ungroup()
 
+
+## FSI-SizeClass-ECOPROV by species -----------------------------------------
+
 fsi_ecoprov_sc_df <- list.files("results/FSI-SizeClass-ECOPROV", "\\.rda$", full.names = TRUE) %>%
   lapply(function(f) {
     e <- new.env()
@@ -315,6 +322,9 @@ filtered_fsi_df <- fsi_ecoprov_sc_df %>%
            all(num_plots >= 30)) %>%
   ungroup()
 
+
+### Line plots for all species ----------------------------------------------
+
 fsi_ecoprov_sc_plot <- ggplot(filtered_fsi_df, aes(x = SPSC, y = PERC_FSI, color = ECOPROVCD)) +
   facet_wrap(~species, scales = "free_y") +
   geom_hline(yintercept = 0,
@@ -334,17 +344,10 @@ png(filename = "figures/fsi_ecoprov_sc_plot.png",
 fsi_ecoprov_sc_plot
 dev.off()
 
-ggplot(filtered_fsi_df %>% filter(species %in% c("alba", "coccinea", "rubra", "velutina")), aes(x = SPSC, y = PERC_FSI, color = ECOPROVCD)) +
-  facet_wrap("species") +
-  geom_hline(yintercept = 0,
-             linetype = "dashed",
-             color = "grey",
-             linewidth = 1) +
-  geom_line(linewidth = 0.7) +
-  theme_bw() +
-  theme(panel.grid.major = element_blank(),
-        panel.grid.minor = element_blank()) 
 
+### Line plots with map reference/legend ------------------------------------
+
+# Read in ecoprovinces
 prov <- read_sf('data/USGS_Ecoregions/S_USA.Ecosys_EcoMapProvinces_2007.shp')
 sf_use_s2(FALSE) 
 
@@ -354,29 +357,33 @@ ecoprov_sf <- prov %>%
   group_by(ECOPROVCD) %>%
   summarize(geometry = st_union(geometry)) %>%
   st_transform(crs = 5070) %>%
-  filter(st_coordinates(st_centroid(geometry))[, "X"] >= 0)
+  filter(st_coordinates(st_centroid(geometry))[, "X"] >= -100000) # filter for just east
 
 eastern_us_bounds <- st_bbox(ecoprov_sf)
 
 filtered_fsi_df <- filtered_fsi_df %>% 
-  mutate(ECOPROVCD = str_trim(as.character(ECOPROVCD)))
+  mutate(ECOPROVCD = str_trim(as.character(ECOPROVCD))) %>%
+  mutate(species = if_else(species %in% decline_species,
+                                     paste0("<span style = 'color:red;'>*", "Q. ", species, "*</span>"), 
+                                     paste0("*", "Q. ", species, "*")))
 
 prov_counts <- filtered_fsi_df %>%
-  filter(species %in% c("alba", "coccinea", "rubra", "velutina")) %>%
   distinct(species, ECOPROVCD) %>%
   count(ECOPROVCD, sort = TRUE)
 
-palette <- c("#D55E00", "#0072B2", "#E69F00", "#009E73", "#CC79A7",
-             "#56B4E9", "#F0E442", "#999999", "#A6CEE3")
+# Hideous palette but difficult with so many colours needed
+palette <- c("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", 
+             "#CC79A7", "#999999", "#E41A1C", "#377EB8", "#4DAF4A", "#984EA3", 
+             "#FF7F00", "maroon", "#A65628", "#F781BF", "#999933", "#666666")
 
 prov_colors <- setNames(palette[1:nrow(prov_counts)], prov_counts$ECOPROVCD)
 
+# Function to create line+map plots for all species
 build_map_components <- function(sp_name, data, shp, bounds) {
   
   sp_data <- data %>% filter(species == sp_name)
   sp_provinces <- unique(sp_data$ECOPROVCD)
   
-  # A. Main Line Plot
   p_line <- ggplot(sp_data, aes(x = SPSC,
                                 y = PERC_FSI, 
                                 color = ECOPROVCD, 
@@ -388,15 +395,17 @@ build_map_components <- function(sp_name, data, shp, bounds) {
     geom_line(linewidth = 0.8) +
     scale_color_manual(values = prov_colors, 
                        drop = FALSE) +
-    labs(title = paste("Q. ", sp_name),
+    scale_x_continuous(breaks = seq(from = 0.05, to = 0.95, by = 0.2)) +
+    labs(title = paste(sp_name),
          x = "Size class",
          y = "% FSI") +
     theme_bw() +
     theme(panel.grid.major = element_blank(),
           panel.grid.minor = element_blank(),
-          plot.title = element_text(face = "italic"),
-          legend.position = "none" ) + 
-    ylim(-6, 7)
+          axis.text = element_text(size = 12, family = "LM Roman 10"),
+          axis.title = element_text(size = 12, family = "LM Roman 10"),
+          plot.title = element_textbox_simple(size = 12, family = "LM Roman 10"),
+          legend.position = "none" )
   
   sp_shp <- shp %>%
     filter(ECOPROVCD %in% sp_provinces)
@@ -419,40 +428,51 @@ build_map_components <- function(sp_name, data, shp, bounds) {
   return(list(line = p_line, map = p_map))
 }
 
-alba_plots <- build_map_components("alba", 
-                                       filtered_fsi_df, 
-                                       ecoprov_sf, 
-                                       eastern_us_bounds)
-coccinea_plots <- build_map_components("coccinea", 
-                                       filtered_fsi_df, 
-                                       ecoprov_sf, 
-                                       eastern_us_bounds)
-rubra_plots <- build_map_components("rubra", 
-                                       filtered_fsi_df, 
-                                       ecoprov_sf, 
-                                       eastern_us_bounds)
-velutina_plots <- build_map_components("velutina", 
-                                       filtered_fsi_df, 
-                                       ecoprov_sf, 
-                                       eastern_us_bounds)
+all_species <- unique(filtered_fsi_df$species)
+species_chunks <- split(all_species, ceiling(seq_along(all_species) / 4)) # groups of 4 species
+final_plots_list <- list()
 
-fsi_ecoprov_sc_plot_sub <- ((alba_plots$line | alba_plots$map | coccinea_plots$line | coccinea_plots$map) /
-            (rubra_plots$line | rubra_plots$map | velutina_plots$line | velutina_plots$map)) + 
-  plot_layout(widths = c(5, 1, 5, 1)) +
-  plot_annotation(title = "% FSI change by size class for top 5 ecoprovinces (based on BAA) for four commercially important oak species")
+for (i in seq_along(species_chunks)) {
+  
+  current_chunk <- species_chunks[[i]]
+  chunk_plots <- list()
+  
+  for (sp in current_chunk) {
+    sp_plots <- build_map_components(sp_name = sp, 
+                                     data = filtered_fsi_df, 
+                                     shp = ecoprov_sf, 
+                                     bounds = eastern_us_bounds)
+    
+    chunk_plots <- c(chunk_plots, list(sp_plots$line, sp_plots$map))
+  }
+ 
+  composite_plot <- wrap_plots(chunk_plots, ncol = 4) + 
+    plot_layout(widths = c(4, 2, 4, 2)) +
+    plot_annotation(title = "% FSI change by size class for top 5 ecoprovinces (based on BAA and FIA plots > 30) per oak species") & 
+    theme(title = element_text(size = 12, family = "LM Roman 10", face = "bold"))
+  
+  final_plots_list[[i]] <- composite_plot
+}
 
-png(filename = "figures/fsi_ecoprov_sc_plot_sub.png", 
-    width = 12, height = 7, units = "in", res = 300) 
-fsi_ecoprov_sc_plot_sub
-dev.off()
+final_plots_list[[1]]
+final_plots_list[[2]]
 
-# Simplify polygons
+# Export/save
+for (i in seq_along(final_plots_list)) {
+  png(filename = paste0("figures/fsi_ecoprov_sc_plots_", i, ".png"), 
+      width = 12, height = 8, units = "in", res = 300) 
+  print(final_plots_list[[i]])
+  dev.off()
+}
+
+# Facet by size class - just alba  
+
 prov <- prov %>%
   group_by(MAP_UNIT_S) %>%
   summarize(geometry = st_union(geometry)) %>%
   rename(ECOPROVCD = MAP_UNIT_S)
 
-# Merge FSI xdata with eco polygons
+# Merge FSI data with eco polygons
 prov_sc_fsi <- prov %>%
   left_join(fsi_ecoprov_sc_df, by = "ECOPROVCD") %>%
   filter(!is.na(species)) %>%
@@ -508,89 +528,6 @@ fsi_alba_ecoprov_sc_plot <- ggplot() +
         plot.title = element_text(face = "bold.italic", size = 14, family = "LM Roman 10")) +
   labs(fill = "FSI (%)",
        title = "Q. alba")
-
-png(filename = "figures/fsi_alba_ecoprov_sc_plot.png", 
-    width = 10, height = 6, units = "in", res = 300) 
-fsi_alba_ecoprov_sc_plot
-dev.off()
-
-# FSI by ECOPROV -----------------------------------------------
-
-fsi_ecoprov_df <- list.files("results/FSI-ECOPROV", "\\.rda$", full.names = TRUE) %>%
-  lapply(function(f) {
-    e <- new.env()
-    load(f, envir = e)
-    
-    e[[ls(e)[1]]] %>%
-      select(ECOPROVCD, FSI, PERC_FSI, FSI_STATUS, FSI_VAR, nPlots) %>%
-      mutate(species = sub("_.*", "", tools::file_path_sans_ext(basename(f))))
-  }) %>%
-  bind_rows() %>%
-  filter(nPlots>0 & !is.na(FSI)) %>%
-  mutate(ECOPROVCD = str_remove(ECOPROVCD, "P"))
-
-# Read in USGS Ecoregions
-prov <- read_sf('data/USGS_Ecoregions/S_USA.Ecosys_EcoMapProvinces_2007.shp')
-sf_use_s2(FALSE) #needed as some of the geometries are "invalid" under new sf calc
-
-# Simplify polygons
-prov <- prov %>%
-  group_by(MAP_UNIT_S) %>%
-  summarize(geometry = st_union(geometry)) %>%
-  rename(ECOPROVCD = MAP_UNIT_S)
-
-# Merge FSI xdata with eco polygons
-prov_fsi <- prov %>%
-  left_join(fsi_ecoprov_df, by = "ECOPROVCD") %>%
-  filter(!is.na(species)) %>%
-  mutate(FSI_clean = if_else(is.na(PERC_FSI) | is.infinite(PERC_FSI), 
-                             NA, 
-                             PERC_FSI),
-         FSI_group = round(FSI_clean * 2) / 2,  # round to nearest 0.5
-         FSI_group = case_when(FSI_group >  2 ~ ">2",
-                               FSI_group < -2 ~ "<-2",
-                               TRUE ~ as.character(FSI_group))) %>%
-  mutate(FSI_STATUS = if_else(is.na(PERC_FSI),
-                              NA,
-                              FSI_STATUS))
-
-# Crop ecoregions to East US for quicker plotting
-prov_East <- st_crop(prov, st_bbox(prov_fsi))
-prov_east_merge <- st_union(prov_East) # again for quicker/simpler plotting
-plot(prov_East)
-
-ggplot() + 
-  geom_sf(data = prov_east_merge, 
-        color = "lightgrey", 
-        linewidth = 0.25, 
-        fill = NA) + 
-  geom_sf(data = prov_fsi, 
-          aes(fill = FSI_group), 
-          color = NA) +
-  coord_sf(datum = NULL) +
-  facet_wrap(~ species) +
-  scale_fill_manual(values = c(
-    ">2"  = "#08519C",
-    "2"   = "#3182BD",
-    "1.5" = "#6BAED6",
-    "1"   = "#9ECAE1",
-    "0.5" = "#BDD7E7",
-    "0"   = "lightgrey",
-    "-0.5" = "#FEE5D9",
-    "-1"  = "#FCAE91",
-    "-1.5" = "#FB6A4A",
-    "-2"  = "#DE2D26",
-    "<-2" = "#A50F15"),
-    na.value = NA,
-    breaks = c(">2", "2", "1.5", "1", "0.5", "0", "-0.5", "-1", "-1.5", "-2", "<-2")) +
-  theme_bw() +
-  theme(strip.text = element_textbox_simple(halign = 0.5, size = 12),
-        panel.grid.major = element_blank(),
-        panel.grid.minor = element_blank(),
-        axis.text = element_blank(),
-        axis.ticks = element_blank()) +
-  labs(fill = "FSI (%)")
-
 
 png(filename = "figures/fsi_alba_ecoprov_sc_plot.png", 
     width = 10, height = 6, units = "in", res = 300) 
