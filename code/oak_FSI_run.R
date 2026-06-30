@@ -7,7 +7,7 @@ library(rFIA)
 library(dplyr)
 library(parallel)
 
-cores <- 4
+cores <- 1
 
 # Download and read FIA data ----------------------------------------------
 
@@ -191,6 +191,32 @@ for(value in seq_along(oak_spcd)) {
   save(fsi_ecoprov, 
        file = paste0("results/FSI-SizeClass-ECOPROV/", 
                      names(oak_spcd)[value], '_fsi_sc_ecoprov.rda'))
+  
+  rm(current_betas)
+  rm(fsi_ecoprov)
+  gc()
+}
+
+# FSI by ECOPROVCD for each species ----------------
+for(value in seq_along(oak_spcd)) {
+  print(paste0('FSI by ECOPROV: currently on species ', value, 
+               ' out of ', length(oak_spcd)))
+  
+  current_betas <- readRDS(paste0("results/FSI-Regional/", 
+                                  names(oak_spcd)[value], '_betas.rds'))
+  
+  fsi_ecoprov <- fsi(db = fia_data,
+                     method = "ti",
+                     scaleBy = c(FORTYPCD),
+                     useSeries = TRUE,
+                     mostRecent = TRUE,
+                     betas = current_betas,
+                     grpBy = c(ECOPROVCD),
+                     nCores = cores)
+  
+  save(fsi_ecoprov, 
+       file = paste0("results/FSI-ECOPROV/", 
+                     names(oak_spcd)[value], '_fsi_ecoprov.rda'))
   
   rm(current_betas)
   rm(fsi_ecoprov)
