@@ -15,6 +15,7 @@ library(ggtext)
 library(ggspatial)
 library(patchwork)
 library(purrr)
+loadfonts(device = "win")
 
 # Read in FIA data ---------------------------------------------------------
 
@@ -37,7 +38,7 @@ fsi_reg_df <- list.files("results/FSI-Regional", "\\.rda$", full.names = TRUE) %
     e <- new.env()
     load(f, envir = e)
     
-    e[[ls(e)[1]]]$results %>%
+    e[[ls(e)[1]]] %>%
       select(FSI, PERC_FSI, FSI_STATUS, FSI_VAR) %>%
       mutate(species = sub("_.*", "", tools::file_path_sans_ext(basename(f))))
   }) %>%
@@ -46,14 +47,19 @@ fsi_reg_df <- list.files("results/FSI-Regional", "\\.rda$", full.names = TRUE) %
 # Extract species order for subsequent plots
 species_order <- fsi_reg_df %>%
   arrange(-PERC_FSI) %>% 
-  mutate(formatted_species = ifelse(FSI_STATUS == "Decline",
-                                    paste0("<span style = 'color:red;'>*", species, "*</span>"),
-                                    paste0("*", species, "*"))) %>%
+  mutate(formatted_species = case_when(
+    FSI_STATUS == "Decline" ~ paste0("<span style = 'color:red;'>*", species, "*</span>"),
+    FSI_STATUS == "Expand" ~ paste0("<span style = 'color:blue;'>*", species, "*</span>"),
+    TRUE ~ paste0("*", species, "*"))) %>%
   pull(formatted_species)
 
 # Declining species for later filtering
 decline_species <- fsi_reg_df %>%
   filter(FSI_STATUS=="Decline") %>%
+  pull(species)
+
+expand_species <- fsi_reg_df %>%
+  filter(FSI_STATUS=="Expand") %>%
   pull(species)
 
 
@@ -74,13 +80,13 @@ fsi_reg_plot <- fsi_reg_df %>%
   geom_segment(aes(y=species, yend=species, x=0, xend=PERC_FSI), color = "lightgrey")+
   geom_point(size = 3) +
   scale_color_manual(values = c("Decline" = "#A50F15",
+                                "Stable" = "darkgrey",
                                 "Expand" = "#08519C"),
                      na.value = "white",
-                     breaks = c("Expand","Decline"),
+                     breaks = c("Expand", "Stable", "Decline"),
                      name = "") +
   xlab("% Forest Stability Index") +
-  ylab("") +
-  xlim(-4, 4)
+  ylab("")
 
 # Save/export plot
 png(filename = "figures/fsi_reg_plot.png", width = 8, height = 6, units = "in", res = 300) 
@@ -101,9 +107,10 @@ fsi_size_df <- list.files( "results/FSI-SizeClass/", "\\.rda$", full.names = TRU
 
 # Plot FSI per size class 
 fsi_sc_plot <- fsi_size_df %>%
-  mutate(formatted_species = if_else(species %in% decline_species,
-                           paste0("<span style = 'color:red;'>*", species, "*</span>"), 
-                           paste0("*", species, "*"))) %>%
+  mutate(formatted_species = case_when(
+    species %in% decline_species ~ paste0("<span style = 'color:red;'>*", species, "*</span>"),
+    species %in% expand_species ~ paste0("<span style = 'color:blue;'>*", species, "*</span>"),
+    TRUE ~ paste0("*", species, "*"))) %>%
   ggplot(aes(x = SPSC, y = PERC_FSI, color = FSI_STATUS)) +
   geom_hline(yintercept = 0, 
              linetype = "dashed", 
@@ -194,13 +201,13 @@ eco_fsi_count <- eco_fsi %>%
 
 ## Plot changes in the NUMBER of oak species per ecoregion
 fsi_eco_net_plot <- ggplot() +
+  geom_sf(data = eco_fsi_count, 
+          aes(fill = Change),  
+          color = NA)+
   geom_sf(data = eco_east_merge, 
           color = "lightgrey", 
           linewidth = 0.25, 
           fill = NA) + 
-  geom_sf(data = eco_fsi_count, 
-          aes(fill = Change),  
-          color = NA)+
   theme_bw() +
   coord_sf(datum = NULL) +
   annotation_north_arrow(location = "bl", 
@@ -209,8 +216,7 @@ fsi_eco_net_plot <- ggplot() +
                          width = unit(0.5, "cm"),
                          pad_y = unit(0.8, "cm"),) +
   annotation_scale(location = "bl", text_family = "LM Roman 10") +
-  scale_fill_gradient2(low = "#A50F15", mid = "white", high = "#08519C",
-                       limits = c(-13, 13))+
+  scale_fill_gradient2(low = "#A50F15", mid = "white", high = "#08519C")+
   theme(strip.text = element_text(size = 12, face = "bold.italic", family = "LM Roman 10"),
         panel.grid.major = element_blank(),
         panel.grid.minor = element_blank(),
@@ -229,10 +235,11 @@ dev.off()
 
 fsi_ecosub <- eco_fsi %>%
   filter(!is.na(FSI_group)) %>%
-  mutate(Species = if_else(species %in% decline_species, 
-                           paste0("<span style = 'color:red;'>*", species, "*</span>"), 
-                           paste0("*", species, "*")),
-         Species = factor(Species, levels = species_order))
+  mutate(Species = case_when(
+    species %in% decline_species ~ paste0("<span style = 'color:red;'>*", species, "*</span>"),
+    species %in% expand_species ~ paste0("<span style = 'color:blue;'>*", species, "*</span>"),
+    TRUE ~ paste0("*", species, "*")),
+    Species = factor(Species, levels = species_order))
 
 fsi_ecosub_plot <- ggplot() +
   geom_sf(data = eco_east_merge, 
@@ -363,10 +370,11 @@ eastern_us_bounds <- st_bbox(ecoprov_sf)
 
 filtered_fsi_df <- filtered_fsi_df %>% 
   mutate(ECOPROVCD = str_trim(as.character(ECOPROVCD))) %>%
-  mutate(species = if_else(species %in% decline_species,
-                                     paste0("<span style = 'color:red;'>*", "Q. ", species, "*</span>"), 
-                                     paste0("*", "Q. ", species, "*")))
-
+  mutate(species = case_when(
+  species %in% decline_species ~ paste0("<span style = 'color:red;'>*", "Q. ", species, "*</span>"),
+  species %in% expand_species ~ paste0("<span style = 'color:blue;'>*", "Q. ", species, "*</span>"),
+  TRUE ~ paste0("<i>Q. ", species, "</i>")))
+  
 prov_counts <- filtered_fsi_df %>%
   distinct(species, ECOPROVCD) %>%
   count(ECOPROVCD, sort = TRUE)
