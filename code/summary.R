@@ -17,19 +17,6 @@ library(patchwork)
 library(purrr)
 loadfonts(device = "win")
 
-# Read in FIA data ---------------------------------------------------------
-
-fia_dir <- ('data/FIA_Data/')
-
-# Eastern USA states
-states <- c('TX', 'OK', 'KS', 'MN', 'IA', 'MO', 'AR', 'LA', 'WI', 'IL', 
-            'MI', 'IN', 'OH', 'KY', 'TN', 'MS', 'AL', 'ME', 'NH', 'VT',
-            'MA', 'RI', 'CT', 'NY', 'PA', 'NJ', 'DE', 'MD', 'WV', 'VA', 
-            'NC', 'SC', 'GA', 'FL', 'NE', 'SD', 'ND')
-
-fia_data <- readFIA(dir = fia_dir, states = states,inMemory = FALSE)
-fia_data$PLOT$PLT_CN <- fia_data$PLOT$CN
-
 # FSI-Regional ------------------------------------------------------------
 
 # Read in regional FSI per species
@@ -39,7 +26,7 @@ fsi_reg_df <- list.files("results/FSI-Regional", "\\.rda$", full.names = TRUE) %
     load(f, envir = e)
     
     e[[ls(e)[1]]] %>%
-      select(FSI, PERC_FSI, FSI_STATUS, FSI_VAR) %>%
+      select(FSI, PERC_FSI, FSI_STATUS, FSI_VAR, PERC_FSI_VAR, nPlots) %>%
       mutate(species = sub("_.*", "", tools::file_path_sans_ext(basename(f))))
   }) %>%
   bind_rows()
@@ -62,7 +49,6 @@ expand_species <- fsi_reg_df %>%
   filter(FSI_STATUS=="Expand") %>%
   pull(species)
 
-
 # FSI regional plot
 fsi_reg_plot <- fsi_reg_df %>%
   mutate(species = fct_reorder(species, PERC_FSI)) %>%
@@ -75,7 +61,8 @@ fsi_reg_plot <- fsi_reg_df %>%
         axis.text.y = element_text(size = 12, face = "italic"),
         panel.grid.major.x = element_line(color = "grey80"),
         panel.grid.major.y = element_blank(),
-        legend.text = element_text(size = 12, family = "LM Roman 10")) +
+        legend.text = element_text(size = 12, family = "LM Roman 10"), 
+        legend.title = element_text(family = "LM Roman 10", size = 12)) +
   geom_vline(xintercept = 0, linetype = "dashed", color = "grey", linewidth = 1) +
   geom_segment(aes(y=species, yend=species, x=0, xend=PERC_FSI), color = "lightgrey")+
   geom_point(size = 3) +
@@ -84,9 +71,10 @@ fsi_reg_plot <- fsi_reg_df %>%
                                 "Expand" = "#08519C"),
                      na.value = "white",
                      breaks = c("Expand", "Stable", "Decline"),
-                     name = "") +
+                     name = "Status", 
+                     ) +
   xlab("% Forest Stability Index") +
-  ylab("")
+  ylab("Species")
 
 # Save/export plot
 png(filename = "figures/fsi_reg_plot.png", width = 8, height = 6, units = "in", res = 300) 

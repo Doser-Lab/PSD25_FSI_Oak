@@ -42,7 +42,7 @@ oak_spcd <- c("alba" = 802, "bicolor" = 804, "coccinea" = 806,
               "texana" = 828, "palustris" = 830, "phellos" = 831, 
               "prinus" = 832, "rubra" = 833, "shumardii" = 834, 
               "stellata" = 835, "velutina" = 837, "virginiana" = 838, 
-              "margarettiae" = 840, "minima" = 841, "incana" = 842)
+              "margarettiae" = 840, "incana" = 842)
 
 # FSI across the entire region for each species ----------------
 for(value in 1:length(oak_spcd)) {
