@@ -81,6 +81,27 @@ png(filename = "figures/fsi_reg_plot.png", width = 8, height = 6, units = "in", 
 fsi_reg_plot
 dev.off()
 
+# Run posthoc linear regression with trait variables.  
+trait_dat <- read.csv("data/Oak_Species_Notes.csv")
+# Woodbridge trait data
+w_trait_dat <- read.csv("data/woodbridge_trait_summary.csv")
+
+model_dat <- left_join(fsi_reg_df, w_trait_dat, by = join_by(species)) 
+
+model_dat <- model_dat |> 
+  select(FSI, FSI_VAR, Fire.metric, Shade.tolerance, Drought.tolerance)
+
+out <- lm(formula = FSI ~ Fire.metric + Shade.tolerance + Drought.tolerance, 
+          data = model_dat, weights = 1 / FSI_VAR)
+summary(out)
+
+# Visualize the weighted relationship in a weighted least squares approach. 
+ggplot(data = model_dat, aes(x = Drought.tolerance, y = FSI, size = 1/FSI_VAR)) + 
+  geom_point() + 
+  theme_bw() + 
+  theme(text = element_text(family = "LM Roman 10", size = 12))
+
+
 # FSI by SizeClass --------------------------------------------------------
 
 fsi_size_df <- list.files( "results/FSI-SizeClass/", "\\.rda$", full.names = TRUE) %>%
@@ -173,6 +194,8 @@ eco_fsi <- eco %>%
 # Crop ecoregions to East US for quicker plotting
 eco_East <- st_crop(eco, st_bbox(eco_fsi))
 eco_east_merge <- st_union(eco_East) # again for quicker/simpler plotting
+
+wo_tmp <- eco_fsi %>% filter(species == "alba")
 
 # Change in oak species per ecoregion
 eco_fsi_count <- eco_fsi %>% 
@@ -273,16 +296,22 @@ dev.off()
 ## TPA-ECOPROV for BAA -----------------------------------------------------
 # Find top 5 ECOPROVs per species based on abundance 
 
-tpa_ecoprov_df <- list.files("results/TPA-ECOPROV", "\\.rda$", full.names = TRUE) %>%
-  lapply(function(f) {
-    e <- new.env()
-    load(f, envir = e)
-    
-    e[[ls(e)[1]]] %>%
-      select(ECOPROVCD, YEAR, TPA, BAA) %>%
-      mutate(species = sub("_.*", "", tools::file_path_sans_ext(basename(f))))
-  }) %>%
-  bind_rows() %>%
+# Load TPA data
+load("results/tpa_by_species.rda")
+# Need the species names for proper linking. 
+oak_spcd <- c("alba" = 802, "bicolor" = 804, "coccinea" = 806, 
+              "ellipsoidalis" = 809, "falcata" = 812, "pagoda" = 813, 
+              "imbricaria" = 817, "laevis" = 819, "laurifolia" = 820, 
+              "lyrata" = 822, "macrocarpa" = 823, "marilandica" = 824, 
+              "michauxii" = 825, "muehlenbergii" = 826, "nigra" = 827, 
+              "texana" = 828, "palustris" = 830, "phellos" = 831, 
+              "prinus" = 832, "rubra" = 833, "shumardii" = 834, 
+              "stellata" = 835, "velutina" = 837, "virginiana" = 838, 
+              "margarettiae" = 840, "incana" = 842)
+tmp_df <- data.frame(species = names(oak_spcd), 
+                     SPCD = oak_spcd)
+tpa.ecoprov <- left_join(tpa.ecoprov, tmp_df, by = join_by(SPCD))
+tpa_ecoprov_df <- tpa.ecoprov %>%
   mutate(ECOPROVCD = str_remove(ECOPROVCD, "P")) %>%
   group_by(species, ECOPROVCD) %>%
   slice_max(YEAR) %>%
@@ -316,6 +345,15 @@ filtered_fsi_df <- fsi_ecoprov_sc_df %>%
   filter(!any(is.na(PERC_FSI) | is.infinite(PERC_FSI)) &
            all(num_plots >= 30)) %>%
   ungroup()
+
+# Debug the above
+wo_full <- fsi_ecoprov_sc_df |> 
+  filter(species == "alba")
+top_ba_wo <- top_baa_ecoprov |> filter(species == "alba")
+wo_full |> group_by(ECOPROVCD) |> summarize(val = max(nPlots))
+
+unique(wo_full$ECOPROVCD)
+unique(top_ba_wo$ECOPROVCD)
 
 
 ### Line plots for all species ----------------------------------------------
