@@ -1,0 +1,27 @@
+species,common_name,subgenus,shade_tolerance,growth_rate,drought_tolerance,moisture_preference
+texana,Texas red oak,Red,Moderate,High,High,Dry to mesic
+shumardii,Shumard oak,Red,Moderate,Moderate,High,Mesic to wet bottomlands
+phellos,Willow oak,Red,Low-Moderate,High,Low-Moderate,Wet to mesic. Floodplains
+bicolor,Swamp white oak,White,Intermediate,Moderate,Low,Wet to mesic
+pagoda,Cherry bark oak,Red,Low-Moderate,High,Moderate,Moist bottomlands 
+muehlenbergii,Chinkapin oak,White,Moderate,Moderate,Moderate,"Dry, calcareous soils"
+laurifolia,Laurel oak,Red,Moderate,High,Low-Moderate,Mesic to wet
+ellipsoidalis,Northern pin oak,Red,Low,Moderate-High,Very high,"Dry, sandy acidic"
+nigra,Water oak,Red,Moderate,High,Low,"Wet bottomlands, floodplains "
+macrocarpa,Bur oak,White,Moderate-High,Moderate,Very high,Dry uplands to moist bottomlands
+lyrata,Overcup oak,White,Moderate,Low-Moderate,Low-Moderate,"Wet bottomlands, floodplains "
+rubra,Northern red oak,Red,Low-Moderate,High,Moderate,Dry mesic to mesic
+stellata,Post oak,White,Low-Moderate,Low,Very high,Dry to xeric
+alba,White oak,White,High,Low,Moderate,Mesic to intermediate
+virginiana,Live oak,White,Intermediate,Moderate,High,"Coastal, well-drained"
+margarettiae,Sand post oak,White,Low,Low,Very high,Dry to xeric
+falcata,Southern red oak,Red,Low,Moderate,High,Dry-mesic to mesic
+coccinea,Scarlet oak,Red,Low,High,Moderate-High,Dry to xeric
+michauxii,Swamp chestnut oak,White,Moderate,Moderate,Low,Wet to mesic bottomlands
+imbricaria,Shingle oak,Red,Moderate,Moderate,Moderate,Mesic
+velutina,Black oak,Red,Low,Low,High,Dry-mesic to xeric
+prinus,Chestnut oak,White,Moderate,Low,High,Dry-mesic to xeric
+marilandica,Blackjack oak,Red,Very low,Low,Very high,Dry to xeric
+laevis,Turkey oak,Red,Very low,Moderate,Very high,"Xeric, sandy soils"
+incana,Bluejack oak,Red,Very low,Low,Very high,"Xeric, sandy soils"
+palustris,Pin oak ,Red,Low-Moderate,High,Low,"Wet to mesic, bottomlands"
