@@ -69,10 +69,10 @@ out <- lfMsAbund(formula = formula,
 
 # Save the results --------------------------------------------------------
 
-save(out, file = paste0(out.dir, 'FSI_lfMsAbund_scaled_InitialRun-out-', n.samples, '-samples-',
-                        n.factors, '-factors-', Sys.Date(), '.rda'))
+save(out, file = paste0(out.dir, 'FSI_lfMsAbund_scaled_InitialRun_', n.samples, '_samples_',
+                        n.factors, '_factors_', Sys.Date(), '.rda'))
 
-sink(paste0(out.dir, "FSI_lfMsAbund_Initial_Scaled-summary-", Sys.Date(), ".txt"))
+sink(paste0(out.dir, "FSI_lfMsAbund_Initial_Scaled_summary_", Sys.Date(), ".txt"))
 summary(out)
 sink()
 
@@ -99,8 +99,7 @@ y.rep.quants <- apply(out$y.rep.samples, c(2, 3), quantile, c(0.025, 0.5, 0.975)
 
 save(accept.rate, beta.samples, beta.comm.samples, tau.sq.samples, tau.sq.beta.samples, 
      lambda.samples, w.summary, w.samples.sub, y.rep.quants,
-     file = paste0(out.dir, 'FSI_lfMsAbund_Initial_Scaled-small-', n.samples, '-samples-',
-                   n.factors, '-factors-', Sys.Date(), '.rda'))
+     file = paste0(out.dir, 'FSI_lfMsAbund_Initial_scaled_small_', n.samples, '_samples_', n.factors, '_factors_', Sys.Date(), '.rda'))
 
 
 # Save initial values -----------------------------------------------------
@@ -117,5 +116,5 @@ inits.list <- list(beta.comm = beta.comm.inits,
                    beta = beta.inits, w = w.inits)
 
 # Save initial values
-save(inits.list, file = paste0(out.dir, 'FSI_lsMsAbund_scaled_model-inits-',
+save(inits.list, file = paste0(out.dir, 'FSI_lsMsAbund_scaled_model_inits_',
                                Sys.Date(), '.rda'))

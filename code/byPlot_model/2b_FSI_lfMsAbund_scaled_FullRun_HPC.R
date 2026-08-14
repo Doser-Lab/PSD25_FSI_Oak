@@ -48,6 +48,7 @@ priors.list <- list(beta.comm.normal = list(mean = 0, var = 10),
                     tau.sq.beta.ig = list(a = 0.1, b = 0.1),
                     tau.sq.ig = list(a = 0.001, b = 0.001)) 
 
+# TODO: update with new initial values
 load(paste0(out.dir, "lsMsAbund_scaled_model-inits-2026-02-19.rda"))
 
 # Quick Check Setup
@@ -70,10 +71,10 @@ out <- lfMsAbund(formula = formula,
 
 # Save the results --------------------------------------------------------
 
-save(out, file = paste0(out.dir, 'FSI_lfMsAbund_scaled_InitialRun-Chain-', chain_idx, '-',
-                        n.factors, '-factors-', n.samples, '-samples-', Sys.Date(), '.rda'))
+save(out, file = paste0(out.dir, 'FSI_lfMsAbund_scaled_FullRun_chain_', chain_idx, '_',
+                        n.factors, '_factors_', n.samples, '_samples_', Sys.Date(), '.rda'))
 
-sink(paste0(out.dir, "FSI_lfMsAbund_Initial_Scaled-summary-chain-", chain_idx, '-',
-            n.factors, '-factors-', n.samples, '-samples-', Sys.Date(), ".txt"))
+sink(paste0(out.dir, "FSI_lfMsAbund_scaled_FullRun_summary_chain_", chain_idx, '_',
+            n.factors, '_factors_', n.samples, '_samples_', Sys.Date(), ".txt"))
 summary(out)
 sink()
