@@ -305,6 +305,9 @@ top_baa_ecoprov <- tpa_ecoprov_df %>%
   slice_max(BAA, n=5) %>%
   ungroup()
 
+alba_baa <- tpa_ecoprov_df %>%
+  filter(species=="alba") %>%
+  arrange(BAA)
 
 ## FSI-SizeClass-ECOPROV by species -----------------------------------------
 
@@ -318,7 +321,7 @@ fsi_ecoprov_sc_df <- list.files("results/FSI-SizeClass-ECOPROV", "\\.rda$", full
       mutate(species = sub("_.*", "", tools::file_path_sans_ext(basename(f))))
   }) %>%
   bind_rows() %>%
-  filter(nPlots>0 & !is.na(FSI)) %>%
+  #filter(nPlots>0 & !is.na(FSI)) %>%
   mutate(ECOPROVCD = str_remove(ECOPROVCD, "P"))
 
 filtered_fsi_df <- fsi_ecoprov_sc_df %>%
@@ -329,7 +332,10 @@ filtered_fsi_df <- fsi_ecoprov_sc_df %>%
            all(num_plots >= 30)) %>%
   ungroup()
 
-
+eco_sc_alba <- fsi_ecoprov_sc_df %>%
+  filter(species=="alba") %>%
+  distinct(ECOPROVCD)
+  
 ### Line plots for all species ----------------------------------------------
 
 fsi_ecoprov_sc_plot <- ggplot(filtered_fsi_df, aes(x = SPSC, y = PERC_FSI, color = ECOPROVCD)) +
