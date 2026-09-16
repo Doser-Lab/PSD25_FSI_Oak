@@ -44,19 +44,35 @@ formula <- ~
   scale(ppt) +
   scale(vpdmax)
 
+
+# Priors 
+# Note that these distances are in meters. 
+high.dist <- 2000000
+low.dist <- 50000
 priors.list <- list(beta.comm.normal = list(mean = 0, var = 10),
                     tau.sq.beta.ig = list(a = 0.1, b = 0.1),
-                    tau.sq.ig = list(a = 0.001, b = 0.001)) 
+                    tau.sq.ig = list(a = 0.001, b = 0.001), 
+                    phi.unif = list(a = 3 / high.dist, b = 3 / low.dist)) 
 
-# TODO: update with new initial values
-load(paste0(out.dir, "lsMsAbund_scaled_model-inits-2026-02-19.rda"))
+# Start with some basic uninformed initial values
+lambda.inits <- matrix(0, n.sp, n.factors) 
+diag(lambda.inits) <- 1 
+lambda.inits[lower.tri(lambda.inits)] <- rnorm(sum(lower.tri(lambda.inits)))
+
+w.inits <- matrix(0, n.factors, ncol(data$y))
+
+inits.list <- list(beta.comm = 0,               
+                   tau.sq.beta = 1,
+                   tau.sq = 0.5,
+                   lambda = lambda.inits,       
+                   w = w.inits)
 
 # Quick Check Setup
 n.chains     <- 1
-n.batch      <- 3000   # 3000 * 50 = 150,000 total iterations
-batch.length <- 50     # Longer batches = more stable spatial tuning
-n.burn       <- 100000 # Large burn-in to ensure continental patterns settle
-n.thin       <- 50     # (150,000 - 100,000) / 50 = 1,000 samples
+n.batch      <- 1000   
+batch.length <- 25     
+n.burn       <- 100000 
+n.thin       <- 50   
 cov.model <- "exponential"
 n.samples <- n.batch * batch.length
 

@@ -3,6 +3,7 @@
 .RData
 .Ruserdata
 .positai
+.claude
 
 data/FIA_Data/
 figures/prev_figures/
