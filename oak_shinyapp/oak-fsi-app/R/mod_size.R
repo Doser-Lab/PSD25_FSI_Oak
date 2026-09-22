@@ -1,0 +1,327 @@
+# R/mod_size.R
+# Panel 2: FSI × tree size — facetted scatter.
+# Uses renderPlot + plotOutput (not ggplotly) for reliable uniform facet
+# sizing and x-axis labels on every panel. Click info via nearPoints().
+
+# ── UI ────────────────────────────────────────────────────────────────────────
+
+mod_size_ui <- function(id) {
+  ns <- NS(id)
+  tagList(
+    fluidRow(
+      # ── Left controls ──────────────────────────────────────────────────────
+      column(
+        width = 3,
+        wellPanel(
+          h4("Species"),
+          checkboxInput(ns("show_all"), "Show all species", value = TRUE),
+          selectizeInput(
+            inputId  = ns("species_sel"),
+            label    = NULL,
+            choices  = setNames(all_species, paste0("Q. ", all_species)),
+            selected = all_species,
+            multiple = TRUE,
+            options  = list(placeholder = "Add a species...",
+                            plugins     = list("remove_button"),
+                            maxOptions  = length(all_species)),
+            width = "100%"
+          ),
+          hr(),
+          h4("Oak group"),
+          checkboxGroupInput(ns("subgenus_filter"), NULL,
+                             choices  = subgenus_choices,
+                             selected = subgenus_choices),
+          hr(),
+          h4("Habitat class"),
+          checkboxGroupInput(ns("habitat_filter"), NULL,
+                             choices  = habitat_choices,
+                             selected = habitat_choices),
+          hr(),
+          h4("Size-class status"),
+          checkboxGroupInput(ns("status_filter"), NULL,
+                             choices  = c("Expand", "Stable", "Decline"),
+                             selected = c("Expand", "Stable", "Decline")),
+          hr(),
+          h4("Layout"),
+          sliderInput(ns("ncol"), "Columns",
+                      min = 1, max = 6, value = 4, step = 1),
+          hr(),
+          h4("Display"),
+          checkboxInput(ns("show_ci"),
+                        "Show 95% confidence intervals", value = FALSE),
+          p(class = "text-muted", style = "font-size:11px; margin-top:-6px;",
+            icon("circle-info"),
+            " Status is determined from the absolute FSI confidence interval.",
+            " % FSI CIs may therefore cross zero for Expand/Decline points."
+          ),
+          br(),
+          p(class = "text-muted", style = "font-size:12px; margin-bottom:4px;",
+            "Facet label colour = range-wide status:",
+            br(), span(style = "color:#08519C;",  "\u25a0 Expanding"),
+            br(), span(style = "color:darkgrey;",   "\u25a0 Stable"),
+            br(), span(style = "color:#A50F15;",  "\u25a0 Declining"),
+            br(), br(),
+            "Points coloured by size-class FSI status.",
+            br(), br(),
+            icon("hand-pointer"), " Click a point to see details."
+          ),
+          hr(),
+          downloadButton(ns("download_plot"), "Download figure",
+                         class = "btn-sm btn-default",
+                         style = "width:100%;")
+        )
+      ),
+      
+      # ── Right: scrollable static plot + click info ─────────────────────────
+      column(
+        width = 9,
+        div(
+          style = "overflow-y: auto; max-height: 82vh;",
+          uiOutput(ns("plot_ui"))
+        ),
+        uiOutput(ns("click_info"))
+      )
+    )
+  )
+}
+
+# ── Server ────────────────────────────────────────────────────────────────────
+
+mod_size_server <- function(id, selected_species, status_filter) {
+  moduleServer(id, function(input, output, session) {
+    
+    `%||%` <- function(a, b) if (!is.null(a) && length(a) > 0) a else b
+    
+    # ── Show all checkbox ─────────────────────────────────────────────────────
+    observeEvent(input$show_all, {
+      if (input$show_all) {
+        updateSelectizeInput(session, "species_sel", selected = all_species)
+      } else {
+        updateSelectizeInput(session, "species_sel", selected = character(0))
+      }
+    }, ignoreInit = TRUE)
+    
+    # ── Trait filter ──────────────────────────────────────────────────────────
+    trait_filtered_species <- reactive({
+      trait_lookup %>%
+        filter(Subgenus      %in% input$subgenus_filter,
+               habitat_broad %in% input$habitat_filter) %>%
+        pull(species)
+    })
+    
+    display_species <- reactive({
+      sel <- input$species_sel
+      if (is.null(sel) || length(sel) == 0) return(character(0))
+      valid <- intersect(unique(fsi_size_df$species), trait_filtered_species())
+      intersect(sel, valid)
+    })
+    
+    # ── Range-wide status lookup ──────────────────────────────────────────────
+    reg_lookup <- fsi_reg_df %>%
+      select(species, range_status = FSI_STATUS) %>%
+      mutate(label_colour = case_when(
+        range_status == "Decline" ~ "#A50F15",
+        range_status == "Expand"  ~ "#08519C",
+        TRUE                      ~ "#444444"
+      ))
+    
+    # ── Plot data ─────────────────────────────────────────────────────────────
+    plot_df <- reactive({
+      sp <- display_species()
+      validate(need(length(sp) > 0, "No species match the current filters."))
+      
+      fsi_size_df %>%
+        filter(species %in% sp) %>%
+        left_join(reg_lookup,   by = "species") %>%
+        left_join(trait_lookup, by = "species") %>%
+        mutate(
+          species_f   = factor(species,
+                               levels = intersect(species_order, sp)),
+          keep_status = FSI_STATUS %in% intersect(input$status_filter,
+                                                  status_filter()),
+          point_alpha = if_else(keep_status, 0.85, 0.08)
+        )
+    })
+    
+    # ── Compute plot height ───────────────────────────────────────────────────
+    plot_height_px <- reactive({
+      n_sp  <- length(display_species())
+      ncol  <- max(1L, as.integer(input$ncol))
+      nrows <- ceiling(n_sp / ncol)
+      # 220px per row; 120px for legend + axis title at bottom
+      max(300, nrows * 220 + 120)
+    })
+    
+    # ── Build ggplot (shared between render and download) ─────────────────────
+    build_plot <- reactive({
+      df   <- plot_df()
+      ncol <- max(1L, as.integer(input$ncol))
+      
+      # Named vector labeller: species level → coloured markdown string.
+      # as_labeller() with a named vector looks up each factor level by name —
+      # this is reliable where a function approach breaks on reordered factors.
+      sp_levels <- levels(df$species_f)
+      lc <- reg_lookup$label_colour[match(sp_levels, reg_lookup$species)]
+      lc[is.na(lc)] <- "#444444"
+      label_vec <- setNames(
+        paste0("<span style='color:", lc, ";'>*Q. ", sp_levels, "*</span>"),
+        sp_levels
+      )
+      
+      p <- ggplot(df, aes(x = SPSC, y = PERC_FSI, color = FSI_STATUS)) +
+        geom_hline(yintercept = 0, linetype = "dashed",
+                   color = "grey60", linewidth = 0.7) +
+        geom_point(aes(alpha = I(point_alpha)), size = 2.5) +
+        facet_wrap(
+          ~ species_f, ncol = ncol, scales = "fixed",
+          axes     = "all",   # draw x-axis labels on every row, not just bottom
+          labeller = as_labeller(label_vec)
+        ) +
+        scale_color_manual(values = status_colours,
+                           breaks = c("Expand", "Stable", "Decline"),
+                           name   = "Size-class status") +
+        scale_x_continuous(breaks = seq(0.05, 0.95, by = 0.2),
+                           labels = c("0.05", "0.25", "0.45", "0.65", "0.85"),
+                           limits = c(0.02, 0.98),
+                           expand = c(0, 0)) +
+        labs(x = "Tree size (percentile)",
+             y = "% Forest Stability Index") +
+        theme_oak() +
+        theme(
+          strip.text       = ggtext::element_markdown(halign = 0.5, size = 10),
+          strip.background = element_rect(fill = "grey96", colour = "grey85"),
+          panel.spacing.y  = unit(1.4, "lines"),
+          panel.spacing.x  = unit(0.8, "lines"),
+          legend.position  = "bottom",
+          # x-axis labels on every panel — renderPlot respects this natively
+          axis.text.x      = element_text(size = 9),
+          axis.ticks.x     = element_line()
+        )
+      
+      if (isTRUE(input$show_ci) && "PERC_FSI_INT" %in% names(df)) {
+        p <- p +
+          geom_errorbar(
+            data = df %>% filter(!is.na(PERC_FSI_INT)),
+            aes(x    = SPSC,
+                ymin = PERC_FSI - PERC_FSI_INT,
+                ymax = PERC_FSI + PERC_FSI_INT),
+            inherit.aes = FALSE,
+            color = "grey50", width = 0.025, alpha = 0.6
+          )
+      }
+      p
+    })
+    
+    # ── Dynamic plotOutput inside renderUI ────────────────────────────────────
+    output$plot_ui <- renderUI({
+      h <- plot_height_px()
+      plotOutput(
+        session$ns("size_plot"),
+        height = paste0(h, "px"),
+        width  = "100%",
+        click  = session$ns("plot_click")
+      )
+    })
+    
+    output$size_plot <- renderPlot({
+      build_plot()
+    },
+    width  = "auto",
+    height = function() { plot_height_px() },
+    res    = 96)
+    
+    # ── Click info box via nearPoints() ───────────────────────────────────────
+    clicked_row <- reactiveVal(NULL)
+    
+    observeEvent(input$plot_click, {
+      df  <- plot_df()
+      pts <- nearPoints(df, input$plot_click,
+                        xvar = "SPSC", yvar = "PERC_FSI",
+                        threshold = 10, maxpoints = 1)
+      if (nrow(pts) > 0) {
+        clicked_row(pts[1, , drop = FALSE])
+      } else {
+        clicked_row(NULL)
+      }
+    })
+    
+    output$click_info <- renderUI({
+      row <- clicked_row()
+      if (is.null(row)) {
+        return(NULL)
+      }
+      
+      sc_col <- unname(status_colours[row$FSI_STATUS[1]])
+      if (is.na(sc_col) || is.null(sc_col)) sc_col <- "darkgrey"
+      rw_col <- unname(status_colours[row$range_status[1]])
+      if (is.na(rw_col) || is.null(rw_col)) rw_col <- "darkgrey"
+      
+      ci_str <- if (is.na(row$PERC_FSI_INT[1])) "N/A" else
+        paste0("[", round(row$PERC_FSI[1] - row$PERC_FSI_INT[1], 2),
+               "%, ", round(row$PERC_FSI[1] + row$PERC_FSI_INT[1], 2), "%]")
+      
+      div(
+        style = paste0(
+          "margin-top:8px; padding:10px 14px; border-radius:6px;",
+          " border-left:4px solid ", sc_col, ";",
+          " background:#f8f9fa; font-size:13px;"
+        ),
+        tags$b(tags$i(paste0("Q. ", row$species[1]))), br(),
+        tags$b("Size percentile: "), round(row$SPSC[1], 2), br(),
+        tags$b("% FSI: "),
+        span(style = paste0("color:", sc_col, "; font-weight:600;"),
+             paste0(round(row$PERC_FSI[1], 2), "%")), br(),
+        tags$b("95% CI (% scale): "),
+        span(style = "color:#555;", ci_str), br(),
+        tags$b("Size-class status: "),
+        span(style = paste0("color:", sc_col, ";"),
+             row$FSI_STATUS[1]), br(),
+        tags$b("Range-wide status: "),
+        span(style = paste0("color:", rw_col, ";"),
+             row$range_status[1]), br(),
+        tags$b("Oak group: "), row$Subgenus[1], br(),
+        tags$b("Habitat: "), row$habitat_class[1], br(),
+        tags$b("No. plots: "), row$nPlots[1], br(), br(),
+        tags$small(style = "color:#888;",
+                   icon("circle-info"),
+                   " Status assigned by rFIA on the absolute FSI scale; ",
+                   "% CI may cross zero for Expand/Decline points."),
+        br(),
+        actionLink(session$ns("dismiss"), "Dismiss",
+                   style = "font-size:12px; color:#888;")
+      )
+    })
+    
+    observeEvent(input$dismiss, { clicked_row(NULL) })
+    
+    # ── Download ──────────────────────────────────────────────────────────────
+    output$download_plot <- downloadHandler(
+      filename = function() {
+        paste0("oak_fsi_size_", format(Sys.Date(), "%Y%m%d"), ".png")
+      },
+      content = function(file) {
+        df    <- plot_df()
+        ncol  <- max(1L, as.integer(input$ncol))
+        nrows <- ceiling(length(unique(df$species_f)) / ncol)
+        caption <- paste0(
+          "Fig. % Forest Stability Index (FSI) by tree size percentile for eastern US oak ",
+          "species. Each panel shows a single species ordered by range-wide % FSI. Points ",
+          "are colour-coded by size-class FSI status. Facet label colour indicates ",
+          "range-wide status: blue = significantly expanding, red = significantly declining, ",
+          "grey = stable or NS (not significant; 95% CI crosses zero). ",
+          "Pretorius et al. (in prep.)"
+        )
+        fig_width <- min(3 + ncol * 2.8, 18)
+        tmp <- download_plot_png(
+          build_plot() +
+            theme(strip.text = ggtext::element_markdown(halign = 0.5, size = 9)),
+          caption,
+          width  = fig_width,
+          height = nrows * 2.8 + 2
+        )
+        file.copy(tmp, file)
+      }
+    )
+    
+  })
+}

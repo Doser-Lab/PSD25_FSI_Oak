@@ -1,0 +1,747 @@
+# R/mod_ecosub.R
+# Panel 3: Per-species subsection maps
+#   - Single species  → interactive leaflet map (zoom, pan, click for FSI info)
+#   - Multi species   → static ggplot facet grid (auto-switches)
+# Panel 4: Richness maps — expanding vs declining species counts, side by side
+
+# ── Shared helpers ────────────────────────────────────────────────────────────
+
+fsi_fill_scale <- function() {
+  scale_fill_manual(
+    values   = fsi_group_palette,
+    breaks   = fsi_group_levels,
+    labels   = c(">2", "2", "1.5", "1", "0.5", "0 (NS)", "-0.5", "-1", "-1.5", "-2", "<-2"),
+    na.value = "grey90",
+    name     = "% FSI"
+  )
+}
+
+prov_fill_scale <- function() {
+  scale_fill_manual(
+    values   = fsi_group_palette,
+    breaks   = fsi_group_levels,
+    labels   = c(">2", "2", "1.5", "1", "0.5", "0 (NS)", "-0.5", "-1", "-1.5", "-2", "<-2"),
+    na.value = "grey90",
+    name     = "% FSI"
+  )
+}
+
+# Leaflet colour function: maps FSI_group labels to hex colours
+make_leaflet_pal <- function() {
+  leaflet::colorFactor(
+    palette = unname(fsi_group_palette[fsi_group_levels]),
+    levels  = fsi_group_levels,
+    na.color = "#D3D3D3"
+  )
+}
+
+# ── UI ────────────────────────────────────────────────────────────────────────
+
+mod_ecosub_ui <- function(id) {
+  ns <- NS(id)
+  
+  tabsetPanel(
+    id = ns("ecosub_tabs"),
+    
+    # ── Tab 1: Per-species maps ───────────────────────────────────────────────
+    tabPanel(
+      title = "Species maps",
+      br(),
+      fluidRow(
+        column(
+          width = 3,
+          wellPanel(
+            h4("Species"),
+            checkboxInput(ns("show_all"), "Show all species", value = FALSE),
+            selectizeInput(
+              inputId  = ns("species_sel"),
+              label    = NULL,
+              choices  = setNames(all_species, paste0("Q. ", all_species)),
+              selected = all_species[1],
+              multiple = TRUE,
+              options  = list(
+                placeholder = "Add a species...",
+                plugins     = list("remove_button"),
+                maxOptions  = length(all_species)
+              ),
+              width = "100%"
+            ),
+            hr(),
+            h4("Oak group"),
+            checkboxGroupInput(ns("subgenus_filter"), NULL,
+                               choices  = subgenus_choices,
+                               selected = subgenus_choices),
+            hr(),
+            h4("Habitat class"),
+            checkboxGroupInput(ns("habitat_filter"), NULL,
+                               choices  = habitat_choices,
+                               selected = habitat_choices),
+            hr(),
+            h4("Minimum plots"),
+            sliderInput(
+              inputId = ns("min_plots"),
+              label   = "Only show subsections with \u2265 N FIA plots:",
+              min     = 0, max = 50, value = 10, step = 5,
+              width   = "100%"
+            ),
+            hr(),
+            uiOutput(ns("layout_controls")),
+            hr(),
+            h4("Display"),
+            p(class = "text-muted", style = "font-size:12px; margin-bottom:4px;",
+              tags$b("Single species:"), " interactive leaflet map.",
+              br(),
+              tags$b("Multiple species:"), " static facet grid.",
+              br(), br(),
+              "Facet label colour = range-wide status:",
+              br(), span(style = "color:#08519C;", "\u25a0 Expanding"),
+              br(), span(style = "color:darkgrey;",  "\u25a0 Stable"),
+              br(), span(style = "color:#A50F15;", "\u25a0 Declining"),
+              br(), br(),
+              icon("hand-pointer"), " Click a subsection for FSI details."
+            ),
+            hr(),
+            downloadButton(ns("download_map"), "Download figure",
+                           class = "btn-sm btn-default",
+                           style = "width:100%;")
+          )
+        ),
+        column(
+          width = 9,
+          uiOutput(ns("map_mode_label")),
+          uiOutput(ns("map_panel"))
+        )
+      )
+    ),
+    
+    # ── Tab 2: Richness maps ──────────────────────────────────────────────────
+    tabPanel(
+      title = "Richness maps",
+      br(),
+      fluidRow(
+        column(
+          width = 3,
+          wellPanel(
+            h4("About"),
+            p(style = "font-size:12px;",
+              "Each subsection is filled by the number of oak species with a",
+              " significant positive FSI (expanding, left) or significant",
+              " negative FSI (declining, right)."
+            ),
+            hr(),
+            p(class = "text-muted", style = "font-size:12px;",
+              span(style = "color:#08519C;", "\u25a0"), " More expanding species",
+              br(),
+              span(style = "color:#A50F15;", "\u25a0"), " More declining species",
+              br(), br(),
+              "Subsections with 0 species are transparent."
+            ),
+            hr(),
+            downloadButton(ns("download_richness"), "Download figure",
+                           class = "btn-sm btn-default",
+                           style = "width:100%;")
+          )
+        ),
+        column(
+          width = 9,
+          fluidRow(
+            column(width = 6,
+                   div(style = "font-weight:600; margin-bottom:4px; color:#08519C;",
+                       "(a) Significant positive FSI \u2014 expanding species"),
+                   leafletOutput(ns("map_expand"),  height = "420px")),
+            column(width = 6,
+                   div(style = "font-weight:600; margin-bottom:4px; color:#A50F15;",
+                       "(b) Significant negative FSI \u2014 declining species"),
+                   leafletOutput(ns("map_decline"), height = "420px"))
+          )
+        )
+      )
+    )
+  )
+}
+
+# ── Server ────────────────────────────────────────────────────────────────────
+
+mod_ecosub_server <- function(id, selected_species, status_filter) {
+  moduleServer(id, function(input, output, session) {
+    
+    # ── "Show all" checkbox ───────────────────────────────────────────────────
+    observeEvent(input$show_all, {
+      if (input$show_all) {
+        updateSelectizeInput(session, "species_sel", selected = all_species)
+      } else {
+        updateSelectizeInput(session, "species_sel", selected = character(0))
+      }
+    })
+    
+    # ── Trait filter: species passing subgenus + habitat ──────────────────────
+    trait_filtered_species <- reactive({
+      trait_lookup %>%
+        filter(Subgenus      %in% input$subgenus_filter,
+               habitat_broad %in% input$habitat_filter) %>%
+        pull(species)
+    })
+    
+    # Intersection of selectize selection and trait filter
+    display_species <- reactive({
+      sel <- input$species_sel
+      if (is.null(sel) || length(sel) == 0) return(character(0))
+      intersect(sel, trait_filtered_species())
+    })
+    
+    # ── Single unified output: server decides leaflet vs static ──────────────
+    # Avoids conditionalPanel which is unreliable inside modules
+    
+    output$map_mode_label <- renderUI({
+      sp <- display_species()
+      if (length(sp) == 0) {
+        return(div(class = "alert alert-warning",
+                   style = "padding:6px 12px; margin-bottom:8px;",
+                   icon("triangle-exclamation"),
+                   " Select at least one species (or adjust filters)."))
+      }
+      if (length(sp) == 1) {
+        div(class = "alert alert-info",
+            style = "padding:6px 12px; margin-bottom:8px;",
+            icon("map"),
+            " Interactive leaflet map.")
+      } else {
+        div(class = "alert alert-warning",
+            style = "padding:6px 12px; margin-bottom:8px;",
+            icon("grip"),
+            " Static facet grid \u2014 select a single species for the interactive map.")
+      }
+    })
+    
+    output$map_panel <- renderUI({
+      sp <- input$species_sel
+      if (length(sp) == 0) return(NULL)
+      
+      if (length(sp) == 1) {
+        tagList(
+          leafletOutput(session$ns("leaflet_map"), height = "520px"),
+          uiOutput(session$ns("click_info"))
+        )
+      } else {
+        div(
+          style = "overflow-y: auto; max-height: 78vh;",
+          plotOutput(session$ns("species_maps"),
+                     height = paste0(map_height_px(), "px"))
+        )
+      }
+    })
+    
+    output$layout_controls <- renderUI({
+      if (length(display_species()) > 1) {
+        tagList(
+          h4("Layout"),
+          sliderInput(session$ns("ncol_sub"), "Columns",
+                      min = 1, max = 4, value = 2, step = 1)
+        )
+      }
+    })
+    
+    # ── Data prep helpers ─────────────────────────────────────────────────────
+    
+    reg_lookup <- fsi_reg_df %>%
+      select(species, range_status = FSI_STATUS) %>%
+      mutate(
+        label_colour = case_when(
+          range_status == "Decline" ~ "#A50F15",
+          range_status == "Expand"  ~ "#08519C",
+          TRUE                      ~ "#444444"
+        )
+      )
+    
+    # Filtered WGS84 data for leaflet (single species only)
+    leaflet_df <- reactive({
+      sp <- display_species()
+      req(length(sp) == 1)
+      
+      eco_fsi_sub_wgs84 %>%
+        filter(species == sp,
+               !is.na(FSI_group),
+               nPlots >= input$min_plots) %>%
+        left_join(reg_lookup, by = "species") %>%
+        st_as_sf() %>%
+        mutate(
+          fill_group = case_when(
+            FSI_STATUS == "Stable"  ~ "0",
+            FSI_STATUS == "Expand"  ~ FSI_group,
+            FSI_STATUS == "Decline" ~ FSI_group,
+            TRUE                    ~ "0"
+          ),
+          fill_group = factor(fill_group, levels = fsi_group_levels)
+        )
+    })
+    
+    # Filtered 5070 data for static facet maps (multi species)
+    static_df <- reactive({
+      sp <- display_species()
+      req(length(sp) > 1)
+      
+      eco_fsi_sub %>%
+        filter(species %in% sp,
+               !is.na(FSI_group),
+               nPlots >= input$min_plots) %>%
+        left_join(reg_lookup, by = "species") %>%
+        st_as_sf() %>%
+        mutate(
+          # Ordered facet label coloured by range-wide status
+          species_label = paste0(
+            "<span style='color:", label_colour, ";'>",
+            "<i>Q. ", species, "</i></span>"
+          ),
+          species_label = factor(
+            species_label,
+            levels = fsi_reg_df %>%
+              arrange(desc(PERC_FSI)) %>%
+              filter(species %in% sp) %>%
+              mutate(
+                lc  = case_when(
+                  FSI_STATUS == "Decline" ~ "#A50F15",
+                  FSI_STATUS == "Expand"  ~ "#08519C",
+                  TRUE ~ "#444444"),
+                lbl = paste0("<span style='color:", lc, ";'>",
+                             "<i>Q. ", species, "</i></span>")
+              ) %>%
+              pull(lbl)
+          ),
+          FSI_group = factor(FSI_group, levels = fsi_group_levels),
+          fill_group = case_when(
+            FSI_STATUS == "Stable"  ~ "0",
+            FSI_STATUS == "Expand"  ~ as.character(FSI_group),
+            FSI_STATUS == "Decline" ~ as.character(FSI_group),
+            TRUE                    ~ "0"
+          ),
+          fill_group = factor(fill_group, levels = fsi_group_levels)
+        )
+    })
+    
+    # ── LEAFLET MAP (single species) ──────────────────────────────────────────
+    
+    output$leaflet_map <- renderLeaflet({
+      df  <- leaflet_df()
+      pal <- make_leaflet_pal()
+      sp  <- input$species_sel
+      
+      # Range-wide status for the title badge
+      rng_status <- fsi_reg_df$FSI_STATUS[fsi_reg_df$species == sp]
+      title_col  <- reg_lookup$label_colour[reg_lookup$species == sp]
+      
+      leaflet(df) %>%
+        addProviderTiles(providers$Esri.WorldGrayCanvas) %>%
+        addPolygons(
+          fillColor   = ~pal(fill_group),
+          fillOpacity = 0.8,
+          color       = "white",
+          weight      = 0.4,
+          opacity     = 0.6,
+          # Hover tooltip — FSI_STATUS here is the per-subsection status
+          label = ~lapply(paste0(
+            "<b>", ECOSUB_NAME, "</b> (", ECOSUBCD, ")<br>",
+            "<b>% FSI:</b> ",
+            ifelse(is.na(PERC_FSI), "N/A", round(PERC_FSI, 2)), "%<br>",
+            "<b>Subsection status:</b> ",
+            ifelse(is.na(FSI_STATUS), "N/A", FSI_STATUS), "<br>",
+            "<b>Plots:</b> ",
+            ifelse(is.na(nPlots), "N/A", nPlots)
+          ), htmltools::HTML),
+          labelOptions = labelOptions(
+            style     = list("font-size" = "13px", "padding" = "6px"),
+            direction = "auto"
+          ),
+          highlight = highlightOptions(
+            weight       = 2,
+            color        = "#333333",
+            fillOpacity  = 0.95,
+            bringToFront = TRUE
+          ),
+          layerId = ~ECOSUBCD
+        ) %>%
+        addLegend(
+          pal      = pal,
+          values   = ~fill_group,
+          title    = "FSI (%)",
+          position = "bottomright",
+          opacity  = 0.85
+        ) %>%
+        addControl(
+          html = paste0(
+            "<div style='background:white; padding:6px 10px; border-radius:4px;",
+            " font-size:13px; font-style:italic; color:", title_col, ";'>",
+            "<b>Q. ", sp, "</b> &mdash; Range-wide: ", rng_status,
+            "</div>"
+          ),
+          position = "topright"
+        )
+    })
+    
+    # ── Click info panel ──────────────────────────────────────────────────────
+    clicked_sub <- reactiveVal(NULL)
+    
+    observeEvent(input$leaflet_map_shape_click, {
+      clicked_sub(input$leaflet_map_shape_click$id)
+    })
+    
+    output$click_info <- renderUI({
+      sub_id <- clicked_sub()
+      if (is.null(sub_id)) {
+        return(NULL)
+      }
+      
+      df  <- leaflet_df()
+      row <- df %>% filter(ECOSUBCD == sub_id) %>% st_drop_geometry()
+      if (nrow(row) == 0) return(NULL)
+      
+      # FSI_STATUS: significance-based (Expand / Stable / Decline),
+      # same definition as the manuscript — most subsections are Stable
+      # because individual subsections rarely have enough plots for significance
+      sub_status <- row$FSI_STATUS[1]
+      border_col <- unname(status_colours[sub_status])
+      if (is.na(border_col) || is.null(border_col)) border_col <- "darkgrey"
+      
+      range_status <- row$range_status[1]
+      range_col    <- unname(status_colours[range_status])
+      if (is.na(range_col) || is.null(range_col)) range_col <- "darkgrey"
+      
+      div(
+        style = paste0(
+          "margin-top:10px; padding:10px 14px; border-radius:6px;",
+          " border-left:4px solid ", border_col, ";",
+          " background:#f8f9fa; font-size:13px;"
+        ),
+        tags$b(row$ECOSUB_NAME[1]),
+        tags$span(style = "color:#666; font-size:11px;",
+                  paste0(" (", row$ECOSUBCD[1], ")")),
+        br(),
+        tags$b("% FSI: "),
+        span(style = paste0("color:", border_col, "; font-weight:600;"),
+             ifelse(is.na(row$PERC_FSI[1]), "N/A",
+                    paste0(round(row$PERC_FSI[1], 2), "%"))),
+        br(),
+        tags$b("95% CI: "),
+        span(style = "color:#555;",
+             ifelse(is.na(row$FSI_CI[1]), "N/A", row$FSI_CI[1])),
+        br(),
+        tags$b("Subsection status: "),
+        span(style = paste0("color:", border_col, ";"),
+             ifelse(is.na(sub_status), "N/A", sub_status)),
+        br(),
+        tags$b("Range-wide status: "),
+        span(style = paste0("color:", range_col, ";"),
+             ifelse(is.na(range_status), "N/A", range_status)),
+        br(),
+        tags$b("No. plots: "),
+        ifelse(is.na(row$nPlots[1]), "N/A", row$nPlots[1])
+      )
+    })
+    
+    # Clear click when species selection changes
+    observeEvent(input$species_sel, { clicked_sub(NULL) })
+    
+    # ── STATIC FACET MAP (multi species) ─────────────────────────────────────
+    
+    ncol_sub <- reactive({
+      if (is.null(input$ncol_sub)) 2L else as.integer(input$ncol_sub)
+    })
+    
+    map_height_px <- reactive({
+      n  <- length(display_species())
+      nr <- ceiling(n / ncol_sub())
+      max(300, nr * 280)
+    })
+    
+    # ── Build static facet map (any number of species) ────────────────────────
+    # Used by both renderPlot (multi-species) and download (all modes)
+    build_static_map <- reactive({
+      sp   <- display_species()
+      validate(need(length(sp) > 0, "No species to plot."))
+      ncol <- if (length(sp) == 1) 1L else ncol_sub()
+      
+      # For single species, build the df directly (bypasses req(length > 1))
+      df <- if (length(sp) == 1) {
+        eco_fsi_sub %>%
+          filter(species %in% sp, !is.na(FSI_group),
+                 nPlots >= input$min_plots) %>%
+          left_join(reg_lookup, by = "species") %>%
+          st_as_sf() %>%
+          mutate(
+            fill_group = case_when(
+              FSI_STATUS == "Stable"  ~ "0",
+              FSI_STATUS == "Expand"  ~ FSI_group,
+              FSI_STATUS == "Decline" ~ FSI_group,
+              TRUE                    ~ "0"
+            ),
+            fill_group    = factor(fill_group, levels = fsi_group_levels),
+            species_label = paste0(
+              "<span style='color:", label_colour, ";'>",
+              "<i>Q. ", species, "</i></span>"
+            )
+          )
+      } else {
+        static_df()
+      }
+      
+      east <- st_geometry(east_us)
+      
+      ggplot() +
+        geom_sf(data = df,  aes(fill = fill_group), colour = NA) +
+        geom_sf(data = east, fill = NA, colour = "grey70", linewidth = 0.15) +
+        facet_wrap(~ species_label, ncol = ncol) +
+        fsi_fill_scale() +
+        theme_bw() +
+        theme(
+          strip.text       = ggtext::element_markdown(halign = 0.5, size = 11),
+          strip.background = element_rect(fill = "grey96", colour = "grey85"),
+          panel.grid       = element_blank(),
+          axis.text        = element_blank(),
+          axis.ticks       = element_blank(),
+          legend.position  = "right",
+          legend.text      = element_text(size = 10),
+          legend.title     = element_text(size = 11)
+        )
+    })
+    
+    output$species_maps <- renderPlot({
+      build_static_map()
+    })
+    
+    # ── Download: always saves as static PNG regardless of current mode ────────
+    output$download_map <- downloadHandler(
+      filename = function() {
+        paste0("oak_fsi_ecosub_", format(Sys.Date(), "%Y%m%d"), ".png")
+      },
+      content = function(file) {
+        sp    <- display_species()
+        ncol  <- if (length(sp) == 1) 1L else ncol_sub()
+        nrows <- ceiling(length(sp) / ncol)
+        caption <- paste0(
+          "Fig. % Forest Stability Index (FSI) per USFS ECOMAP ecological subsection for ",
+          "eastern US oak species. Fill colour indicates binned % FSI: blue shades represent ",
+          "significantly positive FSI (expanding), red shades represent significantly negative ",
+          "FSI (declining), and grey indicates subsections where the 95% CI crosses zero ",
+          "(NS, not significant). Facet label colour indicates range-wide species status. ",
+          "Only subsections with \u2265 ", input$min_plots, " FIA plots are shown. ",
+          "Pretorius et al. (in prep.)"
+        )
+        tmp <- download_plot_png(
+          build_static_map(),
+          caption,
+          width  = min(4 + ncol * 3.5, 20),
+          height = max(5, nrows * 3.5 + 1.5)
+        )
+        file.copy(tmp, file)
+      }
+    )
+    
+    # ── RICHNESS MAPS (tab 2) — interactive leaflet ───────────────────────────
+    
+    count_wgs84 <- reactive({
+      eco_fsi_sub_count %>% st_transform(crs = 4326)
+    })
+    
+    make_species_html <- function(spp_string, status_col) {
+      if (is.na(spp_string) || spp_string == "") return("<i>None</i>")
+      spp <- strsplit(spp_string, ", ")[[1]]
+      paste0(
+        "<i style='color:", status_col, ";'>Q. ",
+        paste(spp, collapse = paste0("</i><br><i style='color:", status_col, ";'>Q. ")),
+        "</i>"
+      )
+    }
+    
+    # Shared max for matched legend breaks
+    richness_max <- reactive({
+      df <- eco_fsi_sub_count %>% st_drop_geometry()
+      max(c(df$Expand, df$Decline), na.rm = TRUE)
+    })
+    
+    # Palette factory: white→colour ramp for 1+; 0 is transparent (separate layer)
+    make_richness_pal <- function(high_col, max_val) {
+      breaks <- 1:max_val   # exclude 0 from palette — handled by transparent layer
+      cols   <- colorRampPalette(c("white", high_col))(max_val)
+      leaflet::colorFactor(palette = cols, levels = breaks, na.color = "transparent")
+    }
+    
+    # ── Expanding species map ─────────────────────────────────────────────────
+    # ── Expanding species map ─────────────────────────────────────────────────
+    # ── Expanding species map ─────────────────────────────────────────────────
+    output$map_expand <- renderLeaflet({
+      df      <- count_wgs84()
+      max_val <- richness_max()
+      pal     <- make_richness_pal("#08519C", max_val)
+      
+      leaflet(df) %>%
+        addProviderTiles(providers$Esri.WorldGrayCanvas) %>%
+        addPolygons(
+          fillColor   = ~pal(Expand),
+          fillOpacity = 0.8,
+          color       = "white",
+          weight      = 0.4,
+          label = ~lapply(paste0(
+            "<b>", ECOSUB_NAME, "</b><br>",
+            "Expanding: <b>", Expand, "</b> species"
+          ), htmltools::HTML),
+          labelOptions = labelOptions(
+            style = list("font-size" = "12px", "padding" = "4px"),
+            direction = "auto"
+          ),
+          popup = ~mapply(function(name, code, n, spp) {
+            htmltools::HTML(paste0(
+              "<b>", name, "</b> <span style='color:#666;font-size:11px;'>(", code, ")</span><br>",
+              "<b style='color:#08519C;'>", n, " expanding species:</b><br>",
+              make_species_html(spp, "#08519C")
+            ))
+          }, ECOSUB_NAME, ECOSUBCD, Expand, expand_spp, SIMPLIFY = FALSE),
+          popupOptions = popupOptions(maxWidth = 280),
+          highlight = highlightOptions(
+            weight = 2, color = "#333", fillOpacity = 0.95, bringToFront = TRUE
+          )
+        ) %>%
+        addLegend(pal = pal, values = 1:max_val,
+                  title = "No. expanding<br>species",
+                  position = "bottomright", opacity = 0.85) %>%
+        addControl(
+          html = "<div style='background:white;padding:4px 8px;border-radius:3px;
+                  font-size:11px;line-height:1.4;'>
+                  <span style='display:inline-block;width:18px;height:12px;
+                  border:1px solid #aaa;margin-right:4px;vertical-align:middle;'></span>
+                  0 (no species)</div>",
+          position = "bottomright"
+        )
+    })
+    
+    # ── Declining species map ─────────────────────────────────────────────────
+    # ── Declining species map ─────────────────────────────────────────────────
+    # ── Declining species map ─────────────────────────────────────────────────
+    output$map_decline <- renderLeaflet({
+      df      <- count_wgs84()
+      max_val <- richness_max()
+      pal     <- make_richness_pal("#A50F15", max_val)
+      
+      leaflet(df) %>%
+        addProviderTiles(providers$Esri.WorldGrayCanvas) %>%
+        addPolygons(
+          fillColor   = ~pal(Decline),
+          fillOpacity = 0.8,
+          color       = "white",
+          weight      = 0.4,
+          label = ~lapply(paste0(
+            "<b>", ECOSUB_NAME, "</b><br>",
+            "Declining: <b>", Decline, "</b> species"
+          ), htmltools::HTML),
+          labelOptions = labelOptions(
+            style = list("font-size" = "12px", "padding" = "4px"),
+            direction = "auto"
+          ),
+          popup = ~mapply(function(name, code, n, spp) {
+            htmltools::HTML(paste0(
+              "<b>", name, "</b> <span style='color:#666;font-size:11px;'>(", code, ")</span><br>",
+              "<b style='color:#A50F15;'>", n, " declining species:</b><br>",
+              make_species_html(spp, "#A50F15")
+            ))
+          }, ECOSUB_NAME, ECOSUBCD, Decline, decline_spp, SIMPLIFY = FALSE),
+          popupOptions = popupOptions(maxWidth = 280),
+          highlight = highlightOptions(
+            weight = 2, color = "#333", fillOpacity = 0.95, bringToFront = TRUE
+          )
+        ) %>%
+        addLegend(pal = pal, values = 1:max_val,
+                  title = "No. declining<br>species",
+                  position = "bottomright", opacity = 0.85) %>%
+        addControl(
+          html = "<div style='background:white;padding:4px 8px;border-radius:3px;
+                  font-size:11px;line-height:1.4;'>
+                  <span style='display:inline-block;width:18px;height:12px;
+                  border:1px solid #aaa;margin-right:4px;vertical-align:middle;'></span>
+                  0 (no species)</div>",
+          position = "bottomright"
+        )
+    })
+    
+    # ── Download richness maps as static PNG side by side ─────────────────────
+    output$download_richness <- downloadHandler(
+      filename = function() {
+        paste0("oak_fsi_richness_", format(Sys.Date(), "%Y%m%d"), ".png")
+      },
+      content = function(file) {
+        east     <- st_geometry(east_us)
+        max_val  <- richness_max()
+        # Integer breaks 0:max for ggplot discrete scale
+        breaks   <- 0:max_val
+        
+        expand_cols  <- colorRampPalette(c("white", "#08519C"))(max_val + 1)
+        decline_cols <- colorRampPalette(c("white", "#A50F15"))(max_val + 1)
+        expand_cols[1]  <- NA   # 0 → transparent in ggsave (NA = no fill)
+        decline_cols[1] <- NA
+        
+        df <- eco_fsi_sub_count
+        
+        p_expand <- ggplot() +
+          geom_sf(data = df, aes(fill = factor(Expand,  levels = breaks)),
+                  colour = NA) +
+          geom_sf(data = east, fill = NA, colour = "grey40", linewidth = 0.2) +
+          scale_fill_manual(values = setNames(expand_cols, breaks),
+                            na.value = "grey90",
+                            name = "No. expanding\nspecies",
+                            drop = FALSE) +
+          labs(title = "(a) Significant positive FSI") +
+          theme_bw() +
+          theme(plot.title  = element_text(size = 12, face = "bold",
+                                           colour = "#08519C"),
+                axis.text   = element_blank(), axis.ticks = element_blank(),
+                panel.grid  = element_blank(),
+                legend.position = "inside",
+                legend.position.inside = c(0.88, 0.25),
+                legend.background = element_blank())
+        
+        p_decline <- ggplot() +
+          geom_sf(data = df, aes(fill = factor(Decline, levels = breaks)),
+                  colour = NA) +
+          geom_sf(data = east, fill = NA, colour = "grey40", linewidth = 0.2) +
+          scale_fill_manual(values = setNames(decline_cols, breaks),
+                            na.value = "grey90",
+                            name = "No. declining\nspecies",
+                            drop = FALSE) +
+          labs(title = "(b) Significant negative FSI") +
+          theme_bw() +
+          theme(plot.title  = element_text(size = 12, face = "bold",
+                                           colour = "#A50F15"),
+                axis.text   = element_blank(), axis.ticks = element_blank(),
+                panel.grid  = element_blank(),
+                legend.position = "inside",
+                legend.position.inside = c(0.88, 0.25),
+                legend.background = element_blank())
+        
+        combined <- p_expand + p_decline +
+          patchwork::plot_layout(ncol = 2)
+        
+        caption <- paste0(
+          "Fig. Number of eastern US oak species with a significantly positive FSI ",
+          "(expanding, panel a) and significantly negative FSI (declining, panel b) per ",
+          "USFS ECOMAP ecological subsection. Significance is determined from the absolute ",
+          "FSI confidence interval. Subsections with zero species are shown as empty. ",
+          "Pretorius et al. (in prep.)"
+        )
+        
+        tmp <- tempfile(fileext = ".png")
+        ggplot2::ggsave(
+          tmp,
+          combined +
+            patchwork::plot_annotation(
+              caption = stringr::str_wrap(caption, 16 * 13),
+              theme   = theme(
+                plot.caption = element_text(size = 11, family = "Georgia",
+                                            colour = "grey30", hjust = 0,
+                                            margin = margin(t = 10))
+              )
+            ),
+          width = 16, height = 7, units = "in", dpi = 300, bg = "white"
+        )
+        file.copy(tmp, file)
+      }
+    )
+    
+  })
+}
