@@ -33,7 +33,8 @@ fsi_reg_df <- list.files("results/FSI-Regional", "\\.rda$", full.names = TRUE) %
     load(f, envir = e)
     
     e[[ls(e)[1]]] %>%
-      select(FSI, PERC_FSI, FSI_STATUS, FSI_VAR, PERC_FSI_VAR, nPlots, FSI_INT) %>%
+      select(FSI, PERC_FSI, FSI_STATUS, FSI_VAR, PERC_FSI_VAR, nPlots, FSI_INT, 
+             PERC_FSI_INT) %>%
       mutate(species = sub("_.*", "", tools::file_path_sans_ext(basename(f))))
   }) %>%
   bind_rows()
@@ -71,7 +72,9 @@ fsi_reg_plot <- fsi_reg_df %>%
         legend.text = element_text(size = 12, family = font_name), 
         legend.title = element_text(family = font_name, size = 12)) +
   geom_vline(xintercept = 0, linetype = "dashed", color = "grey", linewidth = 1) +
-  geom_segment(aes(y=species, yend=species, x=0, xend=PERC_FSI), color = "lightgrey")+
+  geom_linerange(aes(xmin = PERC_FSI - PERC_FSI_INT,
+                     xmax = PERC_FSI + PERC_FSI_INT),
+                 linewidth = 0.7) +
   geom_point(size = 3) +
   scale_color_manual(values = c("Decline" = "#A50F15",
                                 "Stable" = "darkgrey",
@@ -209,13 +212,13 @@ fsi_eco_pos_plot <- ggplot() +
           aes(fill = Expand), 
           col = NA)+
   geom_sf(data = east_us, alpha = 0, col = 'grey40') +
-  theme_bw(base_size = 14) +
+  theme_bw(base_size = 18) +
   annotation_north_arrow(location = "bl",
                          which_north = "true",
                          height = unit(0.5, "cm"),
                          width = unit(0.5, "cm"),
                          pad_y = unit(0.8, "cm"),) +
-  annotation_scale(location = "bl", text_family = font_name, text_cex = 1.2) +
+  annotation_scale(location = "bl", text_family = font_name, text_cex = 1.4) +
   scale_fill_gradient(low = "white", high = "#08519C") +
   theme(strip.text = element_text(size = 12, face = "bold.italic", family = font_name),
         text = element_text(family = font_name), 
@@ -223,33 +226,33 @@ fsi_eco_pos_plot <- ggplot() +
         axis.ticks = element_blank(),
         legend.background = element_blank(), 
         legend.position = "inside",
-        legend.position.inside = c(0.88, 0.25)) +
-  labs(fill = "Number of species", title = "(a) Significant positive FSI")
+        legend.position.inside = c(0.9, 0.25)) +
+  labs(fill = "Number of\nspecies", title = "(a) Significant positive FSI")
 
 fsi_eco_neg_plot <- ggplot() +
   geom_sf(data = eco_fsi_count,
           aes(fill = Decline),
           color = NA)+
   geom_sf(data = east_us, alpha = 0, col = 'grey40') +
-  theme_bw(base_size = 14) +
+  theme_bw(base_size = 18) +
   annotation_north_arrow(location = "bl",
                          which_north = "true",
                          height = unit(0.5, "cm"),
                          width = unit(0.5, "cm"),
                          pad_y = unit(0.8, "cm"),) +
-  annotation_scale(location = "bl", text_family = font_name, text_cex = 1.2) +
+  annotation_scale(location = "bl", text_family = font_name, text_cex = 1.4) +
   scale_fill_gradient(low = "white", high = "#A50F15") +
   theme(text = element_text(family = font_name), 
         axis.text = element_blank(),
         axis.ticks = element_blank(),
         legend.position = "inside",
         legend.background = element_blank(), 
-        legend.position.inside = c(0.88, 0.25)) +
-  labs(fill = "Number of species", title = "(b) Significant negative FSI")
+        legend.position.inside = c(0.9, 0.25)) +
+  labs(fill = "Number of\nspecies", title = "(b) Significant negative FSI")
 
 fsi_eco_net_plot <- fsi_eco_pos_plot + fsi_eco_neg_plot
 
-ggsave(filename = "figures/Figure_4.png", fsi_eco_net_plot, width = 16, height = 8, units = "in", device = ragg::agg_png)
+ggsave(filename = "figures/Figure_5.png", fsi_eco_net_plot, width = 16, height = 8, units = "in", device = ragg::agg_png)
 
 ## FSI by species ECOSUB -----------------------------------------------
 
@@ -266,7 +269,7 @@ fsi_ecosub_plot <- ggplot() +
           aes(fill = FSI_group),
           color = NA) +
   geom_sf(data = east_us, alpha = 0, col = 'grey70', linewidth = 0.1) +
-  facet_wrap(~ Species, ncol=4) +
+  facet_wrap(~ Species, ncol=5) +
   scale_fill_manual(values = c(
     ">2"  = "#08519C",
     "2"   = "#3182BD",
@@ -291,7 +294,7 @@ fsi_ecosub_plot <- ggplot() +
         legend.title = element_text(size = 12, family = font_name)) +
   labs(fill = "FSI (%)")
 
-ggsave(filename = "figures/Figure_3.png", fsi_ecosub_plot, width = 10, height = 10, units = "in", device = ragg::agg_png)
+ggsave(filename = "figures/Figure_4.png", fsi_ecosub_plot, width = 10, height = 10, units = "in", device = ragg::agg_png)
 
 
 # FSI by ECOPROV -----------------------------------------------------------
@@ -388,7 +391,7 @@ fsi_ecoprov_plot <- ggplot() +
   geom_sf(data = fsi_ecoprov, 
           aes(fill = FSI_group), 
           color = NA) +
-  facet_wrap(~ Species, ncol=4) +
+  facet_wrap(~ Species, ncol=5) +
   scale_fill_manual(values = c(
     ">2"  = "#08519C",
     "2"   = "#3182BD",
@@ -413,4 +416,4 @@ fsi_ecoprov_plot <- ggplot() +
         legend.title = element_text(size = 12, family = font_name)) +
   labs(fill = "FSI (%)")
 
-ggsave(filename = "figures/Figure_5.png", fsi_ecoprov_plot, width = 10, height = 10, units = "in", device = ragg::agg_png)
+ggsave(filename = "figures/Figure_3.png", fsi_ecoprov_plot, width = 10, height = 10, units = "in", device = ragg::agg_png)
