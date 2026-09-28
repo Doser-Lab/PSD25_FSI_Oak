@@ -202,8 +202,10 @@ mod_overview_server <- function(id, selected_species) {
                    yaxis  = list(ticktext = coloured_ticktext,
                                  tickvals = existing_tickvals,
                                  tickmode = "array"),
-                   margin = list(l = 130),
-                   legend = list(orientation = "h", y = -0.13),
+                   margin = list(l = 130, b = 60, r = 20),
+                   legend = list(orientation = "v",
+                                 x = 1.02, xanchor = "left",
+                                 y = 0.5,  yanchor = "middle"),
                    hoverlabel = list(bgcolor = "white", font = list(size = 13)))
       
       # Force point traces to full opacity — plotly sometimes dims them

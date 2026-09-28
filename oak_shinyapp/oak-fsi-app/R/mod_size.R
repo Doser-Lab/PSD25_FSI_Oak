@@ -8,78 +8,160 @@
 mod_size_ui <- function(id) {
   ns <- NS(id)
   tagList(
-    fluidRow(
-      # ── Left controls ──────────────────────────────────────────────────────
-      column(
-        width = 3,
-        wellPanel(
-          h4("Species"),
-          checkboxInput(ns("show_all"), "Show all species", value = TRUE),
-          selectizeInput(
-            inputId  = ns("species_sel"),
-            label    = NULL,
-            choices  = setNames(all_species, paste0("Q. ", all_species)),
-            selected = all_species,
-            multiple = TRUE,
-            options  = list(placeholder = "Add a species...",
-                            plugins     = list("remove_button"),
-                            maxOptions  = length(all_species)),
-            width = "100%"
+    tabsetPanel(
+      id = ns("size_tabs"),
+      
+      # ── Tab 1: Faceted scatter (existing) ────────────────────────────────────
+      tabPanel(
+        title = "FSI by size percentile",
+        br(),
+        fluidRow(
+          column(
+            width = 3,
+            wellPanel(
+              h4("Species"),
+              checkboxInput(ns("show_all"), "Show all species", value = TRUE),
+              selectizeInput(
+                inputId  = ns("species_sel"),
+                label    = NULL,
+                choices  = setNames(all_species, paste0("Q. ", all_species)),
+                selected = all_species,
+                multiple = TRUE,
+                options  = list(placeholder = "Add a species...",
+                                plugins     = list("remove_button"),
+                                maxOptions  = length(all_species)),
+                width = "100%"
+              ),
+              hr(),
+              h4("Oak group"),
+              checkboxGroupInput(ns("subgenus_filter"), NULL,
+                                 choices  = subgenus_choices,
+                                 selected = subgenus_choices),
+              hr(),
+              h4("Habitat class"),
+              checkboxGroupInput(ns("habitat_filter"), NULL,
+                                 choices  = habitat_choices,
+                                 selected = habitat_choices),
+              hr(),
+              h4("Size-class status"),
+              checkboxGroupInput(ns("status_filter"), NULL,
+                                 choices  = c("Expand", "Stable", "Decline"),
+                                 selected = c("Expand", "Stable", "Decline")),
+              hr(),
+              h4("Layout"),
+              sliderInput(ns("ncol"), "Columns",
+                          min = 1, max = 6, value = 4, step = 1),
+              hr(),
+              h4("Display"),
+              checkboxInput(ns("show_ci"),
+                            "Show 95% confidence intervals", value = FALSE),
+              p(class = "text-muted", style = "font-size:11px; margin-top:-6px;",
+                icon("circle-info"),
+                " Status is determined from the absolute FSI confidence interval.",
+                " % FSI CIs may therefore cross zero for Expand/Decline points."
+              ),
+              br(),
+              p(class = "text-muted", style = "font-size:12px; margin-bottom:4px;",
+                "Facet label colour = range-wide status:",
+                br(), span(style = "color:#08519C;",  "\u25a0 Expanding"),
+                br(), span(style = "color:darkgrey;",   "\u25a0 Stable"),
+                br(), span(style = "color:#A50F15;",  "\u25a0 Declining"),
+                br(), br(),
+                "Points coloured by size-class FSI status.",
+                br(), br(),
+                icon("hand-pointer"), " Click a point to see details."
+              ),
+              hr(),
+              downloadButton(ns("download_plot"), "Download figure",
+                             class = "btn-sm btn-default",
+                             style = "width:100%;")
+            )
           ),
-          hr(),
-          h4("Oak group"),
-          checkboxGroupInput(ns("subgenus_filter"), NULL,
-                             choices  = subgenus_choices,
-                             selected = subgenus_choices),
-          hr(),
-          h4("Habitat class"),
-          checkboxGroupInput(ns("habitat_filter"), NULL,
-                             choices  = habitat_choices,
-                             selected = habitat_choices),
-          hr(),
-          h4("Size-class status"),
-          checkboxGroupInput(ns("status_filter"), NULL,
-                             choices  = c("Expand", "Stable", "Decline"),
-                             selected = c("Expand", "Stable", "Decline")),
-          hr(),
-          h4("Layout"),
-          sliderInput(ns("ncol"), "Columns",
-                      min = 1, max = 6, value = 4, step = 1),
-          hr(),
-          h4("Display"),
-          checkboxInput(ns("show_ci"),
-                        "Show 95% confidence intervals", value = FALSE),
-          p(class = "text-muted", style = "font-size:11px; margin-top:-6px;",
-            icon("circle-info"),
-            " Status is determined from the absolute FSI confidence interval.",
-            " % FSI CIs may therefore cross zero for Expand/Decline points."
-          ),
-          br(),
-          p(class = "text-muted", style = "font-size:12px; margin-bottom:4px;",
-            "Facet label colour = range-wide status:",
-            br(), span(style = "color:#08519C;",  "\u25a0 Expanding"),
-            br(), span(style = "color:darkgrey;",   "\u25a0 Stable"),
-            br(), span(style = "color:#A50F15;",  "\u25a0 Declining"),
-            br(), br(),
-            "Points coloured by size-class FSI status.",
-            br(), br(),
-            icon("hand-pointer"), " Click a point to see details."
-          ),
-          hr(),
-          downloadButton(ns("download_plot"), "Download figure",
-                         class = "btn-sm btn-default",
-                         style = "width:100%;")
+          column(
+            width = 9,
+            div(
+              style = "overflow-y: auto; max-height: 82vh;",
+              uiOutput(ns("plot_ui"))
+            ),
+            uiOutput(ns("click_info"))
+          )
         )
       ),
       
-      # ── Right: scrollable static plot + click info ─────────────────────────
-      column(
-        width = 9,
-        div(
-          style = "overflow-y: auto; max-height: 82vh;",
-          uiOutput(ns("plot_ui"))
-        ),
-        uiOutput(ns("click_info"))
+      # ── Tab 2: Compare species at a given size class ──────────────────────────
+      tabPanel(
+        title = "Compare species by size class",
+        br(),
+        fluidRow(
+          column(
+            width = 3,
+            wellPanel(
+              h4("Size class"),
+              p(class = "text-muted", style = "font-size:12px;",
+                "Select one or more size classes to compare % FSI across species.",
+                " Each selected size class becomes its own panel."
+              ),
+              checkboxGroupInput(
+                inputId  = ns("spsc_sel"),
+                label    = "Size percentile (SPSC):",
+                choices  = setNames(
+                  as.character(seq(0.05, 0.95, by = 0.10)),
+                  as.character(seq(0.05, 0.95, by = 0.10))
+                ),
+                selected = c("0.85", "0.95"),
+                inline   = TRUE
+              ),
+              hr(),
+              h4("Species"),
+              checkboxInput(ns("show_all2"), "Show all species", value = TRUE),
+              selectizeInput(
+                inputId  = ns("species_sel2"),
+                label    = NULL,
+                choices  = setNames(all_species, paste0("Q. ", all_species)),
+                selected = all_species,
+                multiple = TRUE,
+                options  = list(placeholder = "Add a species...",
+                                plugins     = list("remove_button"),
+                                maxOptions  = length(all_species)),
+                width = "100%"
+              ),
+              hr(),
+              h4("Oak group"),
+              checkboxGroupInput(ns("subgenus_filter2"), NULL,
+                                 choices  = subgenus_choices,
+                                 selected = subgenus_choices),
+              hr(),
+              h4("Habitat class"),
+              checkboxGroupInput(ns("habitat_filter2"), NULL,
+                                 choices  = habitat_choices,
+                                 selected = habitat_choices),
+              hr(),
+              h4("Display"),
+              checkboxInput(ns("show_ci2"),
+                            "Show 95% confidence intervals", value = FALSE),
+              p(class = "text-muted", style = "font-size:12px; margin-bottom:4px;",
+                "Points coloured by size-class FSI status.",
+                br(), br(),
+                "Species name colour = range-wide status (across all size classes):",
+                br(), span(style = "color:#08519C;", "\u25a0 Expanding"),
+                br(), span(style = "color:darkgrey;",  "\u25a0 Stable"),
+                br(), span(style = "color:#A50F15;", "\u25a0 Declining")
+              ),
+              hr(),
+              downloadButton(ns("download_comp"), "Download figure",
+                             class = "btn-sm btn-default",
+                             style = "width:100%;")
+            )
+          ),
+          column(
+            width = 9,
+            uiOutput(ns("comp_label")),
+            div(
+              style = "overflow-y: auto; max-height: 80vh;",
+              uiOutput(ns("comp_plot_ui"))
+            )
+          )
+        )
       )
     )
   )
@@ -319,6 +401,201 @@ mod_size_server <- function(id, selected_species, status_filter) {
           width  = fig_width,
           height = nrows * 2.8 + 2
         )
+        file.copy(tmp, file)
+      }
+    )
+    
+    # ── TAB 2: Compare species at a given size class ──────────────────────────
+    
+    # Show all checkbox for tab 2
+    observeEvent(input$show_all2, {
+      if (input$show_all2) {
+        updateSelectizeInput(session, "species_sel2", selected = all_species)
+      } else {
+        updateSelectizeInput(session, "species_sel2", selected = character(0))
+      }
+    }, ignoreInit = TRUE)
+    
+    # Trait filter for tab 2
+    trait_filtered2 <- reactive({
+      trait_lookup %>%
+        filter(Subgenus      %in% input$subgenus_filter2,
+               habitat_broad %in% input$habitat_filter2) %>%
+        pull(species)
+    })
+    
+    display_species2 <- reactive({
+      sel <- input$species_sel2
+      if (is.null(sel) || length(sel) == 0) return(character(0))
+      valid <- intersect(unique(fsi_size_df$species), trait_filtered2())
+      intersect(sel, valid)
+    })
+    
+    # Filter data to selected SPSC values — keep individual size classes
+    comp_df <- reactive({
+      sp        <- display_species2()
+      sel       <- input$spsc_sel
+      spsc_vals <- as.numeric(sel)
+      validate(need(length(sp) > 0, "No species match the current filters."))
+      # Empty selection handled by comp_label alert — return empty df silently
+      if (length(sel) == 0) return(NULL)
+      
+      fsi_size_df %>%
+        filter(species %in% sp,
+               round(SPSC, 2) %in% round(spsc_vals, 2)) %>%
+        left_join(reg_lookup, by = "species") %>%
+        mutate(
+          species_f  = factor(species, levels = intersect(species_order, sp)),
+          spsc_label = paste0("SPSC = ", round(SPSC, 2)),
+          spsc_f     = factor(round(SPSC, 2),
+                              levels = sort(unique(round(SPSC, 2)))),
+          tooltip    = paste0(
+            "<b><i>Q. ", species, "</i></b><br>",
+            "Size percentile: ", round(SPSC, 2), "<br>",
+            "% FSI: ", round(PERC_FSI, 2), "%<br>",
+            "95% CI: \u00b1", round(PERC_FSI_INT, 2), "%<br>",
+            "Size-class status: ", FSI_STATUS, "<br>",
+            "Range-wide status: ", range_status
+          )
+        )
+    })
+    
+    output$comp_label <- renderUI({
+      sel <- input$spsc_sel
+      if (is.null(sel) || length(sel) == 0) {
+        return(div(class = "alert alert-warning",
+                   style = "padding:6px 12px; margin-bottom:8px;",
+                   icon("triangle-exclamation"),
+                   " Select at least one size class (or adjust filters)."))
+      }
+      n <- length(sel)
+      div(class = "alert alert-info",
+          style = "padding:6px 12px; margin-bottom:8px;",
+          icon("circle-info"),
+          sprintf(" Showing %d size class(es): SPSC = %s.",
+                  n, paste(sort(as.numeric(sel)), collapse = ", ")),
+          " Each panel is one size class; species ordered by range-wide % FSI.")
+    })
+    
+    # Height: more space per panel so species names don't squish
+    comp_height_px <- reactive({
+      df <- comp_df()
+      if (is.null(df)) return(300)
+      n_spsc    <- length(unique(df$SPSC))
+      n_species <- length(unique(df$species))
+      # ~22px per species + 80px overhead per panel
+      max(300, n_spsc * (n_species * 22 + 80))
+    })
+    
+    output$comp_plot_ui <- renderUI({
+      if (is.null(comp_df())) return(NULL)
+      h <- comp_height_px()
+      plotOutput(session$ns("comp_plot"),
+                 height = paste0(h, "px"),
+                 width  = "100%")
+    })
+    
+    output$comp_plot <- renderPlot({
+      df <- comp_df()
+      req(!is.null(df))
+      
+      # Build coloured y-axis labels (matching overview style)
+      sp_levels <- levels(df$species_f)
+      sp_cols   <- sapply(rev(sp_levels), function(sp) {
+        col <- df$label_colour[df$species == sp][1]
+        if (is.na(col) || length(col) == 0) "darkgrey" else col
+      })
+      
+      p <- df %>%
+        ggplot(aes(x = PERC_FSI, y = species_f, color = FSI_STATUS)) +
+        geom_vline(xintercept = 0, linetype = "dashed",
+                   color = "grey60", linewidth = 0.8)
+      
+      if (!isTRUE(input$show_ci2)) {
+        p <- p +
+          geom_segment(aes(y = species_f, yend = species_f,
+                           x = 0, xend = PERC_FSI),
+                       color = "lightgrey", linewidth = 0.6)
+      }
+      
+      p <- p +
+        geom_point(size = 3) +
+        facet_wrap(~ spsc_label, ncol = 1, scales = "fixed") +
+        scale_color_manual(values = status_colours,
+                           breaks = c("Expand", "Stable", "Decline"),
+                           name   = "Size-class status") +
+        scale_y_discrete(labels = function(x) paste0("Q. ", x)) +
+        labs(x = "% Forest Stability Index", y = NULL) +
+        theme_oak() +
+        theme(
+          axis.text.y      = element_text(face = "italic", size = 10,
+                                          colour = sp_cols),
+          strip.text       = element_text(size = 11, face = "bold",
+                                          family = "Georgia"),
+          strip.background = element_rect(fill = "grey96", colour = "grey85"),
+          legend.position  = "right",
+          panel.spacing.y  = unit(1.2, "lines")
+        )
+      
+      if (isTRUE(input$show_ci2)) {
+        p <- p +
+          geom_errorbarh(
+            data = df %>% filter(!is.na(PERC_FSI_INT)),
+            aes(y    = species_f,
+                xmin = PERC_FSI - PERC_FSI_INT,
+                xmax = PERC_FSI + PERC_FSI_INT),
+            inherit.aes = FALSE,
+            height = 0.3, alpha = 0.45, colour = "grey40"
+          )
+      }
+      p
+    },
+    height = function() { comp_height_px() },
+    res    = 96)
+    
+    # Download for comparison tab
+    output$download_comp <- downloadHandler(
+      filename = function() {
+        paste0("oak_fsi_sizecomp_", format(Sys.Date(), "%Y%m%d"), ".png")
+      },
+      content = function(file) {
+        df   <- comp_df()
+        sel  <- input$spsc_sel
+        spsc_str <- paste(sort(as.numeric(sel)), collapse = ", ")
+        n_sp <- length(unique(df$SPSC))
+        
+        caption <- paste0(
+          "Fig. % Forest Stability Index (FSI) per species at tree size percentile(s) ",
+          spsc_str, " for eastern US oak species. Each panel shows one size class; ",
+          "points are colour-coded by size-class FSI status. Species ordered ",
+          "by range-wide % FSI. NS = not significant (95% CI crosses zero). ",
+          "Pretorius et al. (in prep.)"
+        )
+        
+        p <- df %>%
+          ggplot(aes(x = PERC_FSI, y = species_f, color = FSI_STATUS)) +
+          geom_vline(xintercept = 0, linetype = "dashed",
+                     color = "grey60", linewidth = 0.8) +
+          geom_segment(aes(y = species_f, yend = species_f,
+                           x = 0, xend = PERC_FSI),
+                       color = "lightgrey", linewidth = 0.6) +
+          geom_point(size = 3) +
+          facet_wrap(~ spsc_label, ncol = 1, scales = "fixed") +
+          scale_color_manual(values = status_colours,
+                             breaks = c("Expand", "Stable", "Decline"),
+                             name   = "Size-class status") +
+          scale_y_discrete(labels = function(x) paste0("Q. ", x)) +
+          labs(x = "% Forest Stability Index", y = NULL) +
+          theme_oak() +
+          theme(axis.text.y      = element_text(face = "italic", size = 9),
+                strip.text       = element_text(size = 10, face = "bold",
+                                                family = "Georgia"),
+                strip.background = element_rect(fill = "grey96", colour = "grey85"),
+                legend.position  = "right")
+        
+        tmp <- download_plot_png(p, caption,
+                                 width  = 10,
+                                 height = max(4, n_sp * 3.5 + 1))
         file.copy(tmp, file)
       }
     )

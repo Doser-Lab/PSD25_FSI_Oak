@@ -129,14 +129,38 @@ mod_ecosub_ui <- function(id) {
               " negative FSI (declining, right)."
             ),
             hr(),
+            h4("Filter by species count"),
+            p(class = "text-muted", style = "font-size:12px;",
+              "Show only subsections with exactly N species.",
+              " Leave all unchecked to show all subsections."
+            ),
+            uiOutput(ns("expand_count_filter")),
+            uiOutput(ns("decline_count_filter")),
+            hr(),
+            h4("Display"),
             p(class = "text-muted", style = "font-size:12px;",
               span(style = "color:#08519C;", "\u25a0"), " More expanding species",
               br(),
               span(style = "color:#A50F15;", "\u25a0"), " More declining species",
+              br(),
+              span(style = "color:#d4d4d4;", "\u25a0"),
+              " Oak present but all stable (0 expanding/declining)",
               br(), br(),
-              "Subsections with 0 species are transparent."
+              "Only subsections with recorded oak species are shown."
             ),
             hr(),
+            h4("Download"),
+            p(class = "text-muted", style = "font-size:12px;",
+              "Select which maps to include in the downloaded figure.",
+              " Both are always shown in the interactive app above."
+            ),
+            checkboxGroupInput(
+              ns("richness_show"),
+              label    = NULL,
+              choices  = c("Expanding species" = "expand",
+                           "Declining species"  = "decline"),
+              selected = c("expand", "decline")
+            ),
             downloadButton(ns("download_richness"), "Download figure",
                            class = "btn-sm btn-default",
                            style = "width:100%;")
@@ -490,6 +514,10 @@ mod_ecosub_server <- function(id, selected_species, status_filter) {
         geom_sf(data = east, fill = NA, colour = "grey70", linewidth = 0.15) +
         facet_wrap(~ species_label, ncol = ncol) +
         fsi_fill_scale() +
+        ggspatial::annotation_scale(
+          location = "br", width_hint = 0.2,
+          text_cex = 0.7, line_width = 0.5
+        ) +
         theme_bw() +
         theme(
           strip.text       = ggtext::element_markdown(halign = 0.5, size = 11),
@@ -557,24 +585,82 @@ mod_ecosub_server <- function(id, selected_species, status_filter) {
       max(c(df$Expand, df$Decline), na.rm = TRUE)
     })
     
-    # Palette factory: white→colour ramp for 1+; 0 is transparent (separate layer)
+    # Palette factory: light colour→saturated for 1+, starting from a
+    # visible light shade (not white) so 1-species subsections are clear
     make_richness_pal <- function(high_col, max_val) {
-      breaks <- 1:max_val   # exclude 0 from palette — handled by transparent layer
-      cols   <- colorRampPalette(c("white", high_col))(max_val)
+      breaks <- 1:max_val
+      # Start from a light but visible shade (~20% saturation)
+      light  <- colorRampPalette(c("white", high_col))(10)[3]
+      cols   <- colorRampPalette(c(light, high_col))(max_val)
       leaflet::colorFactor(palette = cols, levels = breaks, na.color = "transparent")
     }
     
-    # ── Expanding species map ─────────────────────────────────────────────────
-    # ── Expanding species map ─────────────────────────────────────────────────
+    # ── Count filter UI (checkboxes for exact N, empty = show all) ───────────
+    output$expand_count_filter <- renderUI({
+      max_val <- richness_max()
+      tagList(
+        p(class = "text-muted", style = "font-size:11px; margin-bottom:4px;",
+          tags$span(style = "color:#08519C; font-weight:600;",
+                    "Expanding species \u2014 show subsections with:"),
+          br(), "Leave all unchecked to show all."
+        ),
+        checkboxGroupInput(
+          session$ns("expand_count"),
+          label    = NULL,
+          choices  = setNames(as.character(1:max_val),
+                              paste0(1:max_val, " species")),
+          selected = character(0),
+          inline   = FALSE
+        )
+      )
+    })
+    
+    output$decline_count_filter <- renderUI({
+      max_val <- richness_max()
+      tagList(
+        p(class = "text-muted", style = "font-size:11px; margin-bottom:4px;",
+          tags$span(style = "color:#A50F15; font-weight:600;",
+                    "Declining species \u2014 show subsections with:"),
+          br(), "Leave all unchecked to show all."
+        ),
+        checkboxGroupInput(
+          session$ns("decline_count"),
+          label    = NULL,
+          choices  = setNames(as.character(1:max_val),
+                              paste0(1:max_val, " species")),
+          selected = character(0),
+          inline   = FALSE
+        )
+      )
+    })
+    
     # ── Expanding species map ─────────────────────────────────────────────────
     output$map_expand <- renderLeaflet({
       df      <- count_wgs84()
       max_val <- richness_max()
       pal     <- make_richness_pal("#08519C", max_val)
       
+      # Checkbox filter: empty = show all non-zero, else show exact selected counts
+      sel <- input$expand_count
+      df_nz <- if (length(sel) > 0) {
+        df %>% filter(Expand %in% as.integer(sel))
+      } else {
+        df %>% filter(Expand > 0)
+      }
+      df_zero <- df %>% filter(!(ECOSUBCD %in% df_nz$ECOSUBCD))
+      
       leaflet(df) %>%
         addProviderTiles(providers$Esri.WorldGrayCanvas) %>%
+        # Zero/unselected: non-interactive grey
         addPolygons(
+          data = df_zero,
+          fillColor = "#d4d4d4", fillOpacity = 0.4,
+          color = "white", weight = 0.4,
+          options = pathOptions(interactive = FALSE)
+        ) %>%
+        # Filtered non-zero: coloured with highlight
+        addPolygons(
+          data        = df_nz,
           fillColor   = ~pal(Expand),
           fillOpacity = 0.8,
           color       = "white",
@@ -601,28 +687,36 @@ mod_ecosub_server <- function(id, selected_species, status_filter) {
         ) %>%
         addLegend(pal = pal, values = 1:max_val,
                   title = "No. expanding<br>species",
-                  position = "bottomright", opacity = 0.85) %>%
-        addControl(
-          html = "<div style='background:white;padding:4px 8px;border-radius:3px;
-                  font-size:11px;line-height:1.4;'>
-                  <span style='display:inline-block;width:18px;height:12px;
-                  border:1px solid #aaa;margin-right:4px;vertical-align:middle;'></span>
-                  0 (no species)</div>",
-          position = "bottomright"
-        )
+                  position = "bottomright", opacity = 0.85)
     })
     
-    # ── Declining species map ─────────────────────────────────────────────────
-    # ── Declining species map ─────────────────────────────────────────────────
     # ── Declining species map ─────────────────────────────────────────────────
     output$map_decline <- renderLeaflet({
       df      <- count_wgs84()
       max_val <- richness_max()
       pal     <- make_richness_pal("#A50F15", max_val)
       
+      # Checkbox filter: empty = show all non-zero, else show exact selected counts
+      sel <- input$decline_count
+      df_nz <- if (length(sel) > 0) {
+        df %>% filter(Decline %in% as.integer(sel))
+      } else {
+        df %>% filter(Decline > 0)
+      }
+      df_zero <- df %>% filter(!(ECOSUBCD %in% df_nz$ECOSUBCD))
+      
       leaflet(df) %>%
         addProviderTiles(providers$Esri.WorldGrayCanvas) %>%
+        # Zero/unselected: non-interactive grey
         addPolygons(
+          data = df_zero,
+          fillColor = "#d4d4d4", fillOpacity = 0.4,
+          color = "white", weight = 0.4,
+          options = pathOptions(interactive = FALSE)
+        ) %>%
+        # Filtered non-zero: coloured with highlight
+        addPolygons(
+          data        = df_nz,
           fillColor   = ~pal(Decline),
           fillOpacity = 0.8,
           color       = "white",
@@ -649,95 +743,160 @@ mod_ecosub_server <- function(id, selected_species, status_filter) {
         ) %>%
         addLegend(pal = pal, values = 1:max_val,
                   title = "No. declining<br>species",
-                  position = "bottomright", opacity = 0.85) %>%
-        addControl(
-          html = "<div style='background:white;padding:4px 8px;border-radius:3px;
-                  font-size:11px;line-height:1.4;'>
-                  <span style='display:inline-block;width:18px;height:12px;
-                  border:1px solid #aaa;margin-right:4px;vertical-align:middle;'></span>
-                  0 (no species)</div>",
-          position = "bottomright"
-        )
+                  position = "bottomright", opacity = 0.85)
     })
     
-    # ── Download richness maps as static PNG side by side ─────────────────────
+    # ── Download richness maps as static PNG ──────────────────────────────────
     output$download_richness <- downloadHandler(
       filename = function() {
         paste0("oak_fsi_richness_", format(Sys.Date(), "%Y%m%d"), ".png")
       },
       content = function(file) {
-        east     <- st_geometry(east_us)
-        max_val  <- richness_max()
-        # Integer breaks 0:max for ggplot discrete scale
-        breaks   <- 0:max_val
+        east      <- st_geometry(east_us)
+        df_all    <- eco_fsi_sub_count
+        show      <- input$richness_show
+        exp_sel   <- input$expand_count
+        dec_sel   <- input$decline_count
         
-        expand_cols  <- colorRampPalette(c("white", "#08519C"))(max_val + 1)
-        decline_cols <- colorRampPalette(c("white", "#A50F15"))(max_val + 1)
-        expand_cols[1]  <- NA   # 0 → transparent in ggsave (NA = no fill)
-        decline_cols[1] <- NA
+        # Apply same count filters as interactive maps
+        df_expand <- if (length(exp_sel) > 0) {
+          df_all %>% filter(Expand %in% as.integer(exp_sel))
+        } else {
+          df_all %>% filter(Expand > 0)
+        }
+        df_decline <- if (length(dec_sel) > 0) {
+          df_all %>% filter(Decline %in% as.integer(dec_sel))
+        } else {
+          df_all %>% filter(Decline > 0)
+        }
         
-        df <- eco_fsi_sub_count
+        # Use actual max per map so legend only shows values present
+        expand_max  <- max(df_all$Expand,  na.rm = TRUE)
+        decline_max <- max(df_all$Decline, na.rm = TRUE)
         
-        p_expand <- ggplot() +
-          geom_sf(data = df, aes(fill = factor(Expand,  levels = breaks)),
-                  colour = NA) +
-          geom_sf(data = east, fill = NA, colour = "grey40", linewidth = 0.2) +
-          scale_fill_manual(values = setNames(expand_cols, breaks),
-                            na.value = "grey90",
-                            name = "No. expanding\nspecies",
-                            drop = FALSE) +
-          labs(title = "(a) Significant positive FSI") +
-          theme_bw() +
-          theme(plot.title  = element_text(size = 12, face = "bold",
-                                           colour = "#08519C"),
-                axis.text   = element_blank(), axis.ticks = element_blank(),
-                panel.grid  = element_blank(),
-                legend.position = "inside",
-                legend.position.inside = c(0.88, 0.25),
-                legend.background = element_blank())
+        make_cols <- function(high_col, max_val) {
+          cols     <- colorRampPalette(c("white", high_col))(max_val + 1)
+          cols[1]  <- NA  # 0 → transparent
+          light    <- colorRampPalette(c("white", high_col))(10)[3]
+          cols[-1] <- colorRampPalette(c(light, high_col))(max_val)
+          cols
+        }
         
-        p_decline <- ggplot() +
-          geom_sf(data = df, aes(fill = factor(Decline, levels = breaks)),
-                  colour = NA) +
-          geom_sf(data = east, fill = NA, colour = "grey40", linewidth = 0.2) +
-          scale_fill_manual(values = setNames(decline_cols, breaks),
-                            na.value = "grey90",
-                            name = "No. declining\nspecies",
-                            drop = FALSE) +
-          labs(title = "(b) Significant negative FSI") +
-          theme_bw() +
-          theme(plot.title  = element_text(size = 12, face = "bold",
-                                           colour = "#A50F15"),
-                axis.text   = element_blank(), axis.ticks = element_blank(),
-                panel.grid  = element_blank(),
-                legend.position = "inside",
-                legend.position.inside = c(0.88, 0.25),
-                legend.background = element_blank())
+        expand_cols  <- make_cols("#08519C", expand_max)
+        decline_cols <- make_cols("#A50F15", decline_max)
         
-        combined <- p_expand + p_decline +
-          patchwork::plot_layout(ncol = 2)
+        # Grey background for unselected/zero subsections
+        df_expand_bg  <- df_all %>%
+          filter(!(ECOSUBCD %in% df_expand$ECOSUBCD))
+        df_decline_bg <- df_all %>%
+          filter(!(ECOSUBCD %in% df_decline$ECOSUBCD))
+        
+        make_map <- function(df_show, df_bg, cols, max_val,
+                             title_str, title_col, name_str, panel_lbl) {
+          ggplot() +
+            geom_sf(data = df_bg,   fill = "#e8e8e8", colour = "grey60",
+                    linewidth = 0.15) +
+            geom_sf(data = df_show,
+                    aes(fill = factor(
+                      if (name_str == "No. expanding\nspecies") Expand else Decline,
+                      levels = 0:max_val)),
+                    colour = "grey60", linewidth = 0.15) +
+            geom_sf(data = east, fill = NA, colour = "grey30", linewidth = 0.3) +
+            scale_fill_manual(
+              values   = setNames(cols, 0:max_val),
+              na.value = "grey90",
+              name     = name_str,
+              drop     = TRUE
+            ) +
+            ggspatial::annotation_scale(
+              location = "br", width_hint = 0.2,
+              text_cex = 0.7, line_width = 0.5) +
+            labs(title = paste0(panel_lbl, " ", title_str)) +
+            theme_bw() +
+            theme(plot.title  = element_text(size = 12, face = "bold",
+                                             colour = title_col),
+                  axis.text   = element_blank(), axis.ticks = element_blank(),
+                  panel.grid  = element_blank(),
+                  legend.position = "inside",
+                  legend.position.inside = c(0.88, 0.25),
+                  legend.background = element_blank())
+        }
+        
+        show_expand  <- "expand"  %in% show
+        show_decline <- "decline" %in% show
+        
+        plots <- list()
+        labels <- c()
+        
+        if (show_expand) {
+          plots[["expand"]] <- make_map(
+            df_show   = df_expand,
+            df_bg     = df_expand_bg,
+            cols      = expand_cols,
+            max_val   = expand_max,
+            title_str = "Significant positive FSI",
+            title_col = "#08519C",
+            name_str  = "No. expanding\nspecies",
+            panel_lbl = if (show_expand && show_decline) "(a)" else ""
+          )
+          labels <- c(labels, "expanding")
+        }
+        
+        if (show_decline) {
+          plots[["decline"]] <- make_map(
+            df_show   = df_decline,
+            df_bg     = df_decline_bg,
+            cols      = decline_cols,
+            max_val   = decline_max,
+            title_str = "Significant negative FSI",
+            title_col = "#A50F15",
+            name_str  = "No. declining\nspecies",
+            panel_lbl = if (show_expand && show_decline) "(b)" else ""
+          )
+          labels <- c(labels, "declining")
+        }
+        
+        if (length(plots) == 0) {
+          plots[["blank"]] <- ggplot() + theme_void() +
+            labs(title = "No maps selected") +
+            theme(plot.title = element_text(hjust = 0.5))
+        }
+        
+        combined <- patchwork::wrap_plots(plots, ncol = length(plots))
+        
+        map_desc <- if (show_expand && show_decline) {
+          paste0("significantly positive FSI (expanding, panel a) and ",
+                 "significantly negative FSI (declining, panel b)")
+        } else if (show_expand) {
+          "significantly positive FSI (expanding)"
+        } else {
+          "significantly negative FSI (declining)"
+        }
         
         caption <- paste0(
-          "Fig. Number of eastern US oak species with a significantly positive FSI ",
-          "(expanding, panel a) and significantly negative FSI (declining, panel b) per ",
-          "USFS ECOMAP ecological subsection. Significance is determined from the absolute ",
-          "FSI confidence interval. Subsections with zero species are shown as empty. ",
+          "Fig. Number of eastern US oak species with ", map_desc,
+          " per USFS ECOMAP ecological subsection. ",
+          "Significance is determined from the absolute FSI confidence interval. ",
+          "Grey subsections indicate oak species are present but all are stable. ",
           "Pretorius et al. (in prep.)"
         )
+        
+        fig_w    <- if (length(plots) == 2) 16 else 9
+        wrap_w   <- as.integer(fig_w * 13)
         
         tmp <- tempfile(fileext = ".png")
         ggplot2::ggsave(
           tmp,
           combined +
             patchwork::plot_annotation(
-              caption = stringr::str_wrap(caption, 16 * 13),
+              caption = stringr::str_wrap(caption, wrap_w),
               theme   = theme(
                 plot.caption = element_text(size = 11, family = "Georgia",
                                             colour = "grey30", hjust = 0,
                                             margin = margin(t = 10))
               )
             ),
-          width = 16, height = 7, units = "in", dpi = 300, bg = "white"
+          width = fig_w, height = 7, units = "in", dpi = 300, bg = "white"
         )
         file.copy(tmp, file)
       }
