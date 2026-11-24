@@ -22,7 +22,7 @@ library(purrr)
 library(ragg)
 
 # Specify the font name here, which can slightly differ across machines
-font_name <- "LMRoman10"
+font_name <- "LM Roman 10"
 
 common_names <- c("texana" = "Nuttall oak",
                   "shumardii" = "Shumard oak",
