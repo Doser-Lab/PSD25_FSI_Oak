@@ -76,7 +76,7 @@ mod_ecoprov_ui <- function(id) {
             br(),
             tags$b("Multiple species:"), " static facet grid.",
             br(), br(),
-            "Facet label colour = range-wide status:",
+            "Facet label color = range-wide status:",
             br(), span(style = "color:#08519C;", "\u25a0 Expanding"),
             br(), span(style = "color:darkgrey;",  "\u25a0 Stable"),
             br(), span(style = "color:#A50F15;", "\u25a0 Declining"),
@@ -84,6 +84,21 @@ mod_ecoprov_ui <- function(id) {
             icon("hand-pointer"), " Click a province for FSI details.",
             br(), br(),
             tags$i("Provinces cropped to each species' observed range.")
+          ),
+          hr(),
+          radioButtons(
+            inputId  = ns("colour_mode"),
+            label    = "Color mode:",
+            choices  = c("Significant regions only" = "sig",
+                         "All FSI values"           = "all"),
+            selected = "sig"
+          ),
+          p(class = "text-muted", style = "font-size:11px; margin-top:-6px;",
+            icon("circle-info"),
+            " 'Significant only': stable provinces shown as gray.",
+            br(),
+            " ", all_mode_status_note,
+            " Provinces with no data are transparent."
           ),
           hr(),
           downloadButton(ns("download_map"), "Download figure",
@@ -104,8 +119,22 @@ mod_ecoprov_ui <- function(id) {
 
 # ── Server ────────────────────────────────────────────────────────────────────
 
-mod_ecoprov_server <- function(id, selected_species, status_filter) {
+mod_ecoprov_server <- function(id, selected_species, name_mode = reactive("scientific")) {
   moduleServer(id, function(input, output, session) {
+    
+    # ── Update selectize choices when name mode changes ───────────────────────
+    observe({
+      nm <- name_mode()
+      ch <- if (nm == "common") {
+        setNames(all_species, common_names[all_species])
+      } else {
+        setNames(all_species, paste0("Q. ", all_species))
+      }
+      cur_sel <- isolate(input$species_sel)
+      updateSelectizeInput(session, "species_sel", choices = ch)
+      updateSelectizeInput(session, "species_sel", selected = cur_sel)
+    })
+    
     
     # ── Show all ──────────────────────────────────────────────────────────────
     observeEvent(input$show_all, {
@@ -196,19 +225,31 @@ mod_ecoprov_server <- function(id, selected_species, status_filter) {
       req(length(sp) == 1)
       
       eco_fsi_prov %>%
-        filter(species == sp, !is.na(FSI_group),
+        filter(species == sp,
                nPlots >= input$min_plots) %>%
         left_join(reg_lookup, by = "species") %>%
         st_as_sf() %>%
         st_transform(crs = 4326) %>%
         mutate(
+          FSI_group  = factor(FSI_group, levels = fsi_group_levels),
           fill_group = case_when(
-            FSI_STATUS == "Stable"  ~ "0",
-            FSI_STATUS == "Expand"  ~ FSI_group,
-            FSI_STATUS == "Decline" ~ FSI_group,
-            TRUE                    ~ "0"
+            input$colour_mode == "all" ~ as.character(FSI_group),
+            FSI_STATUS == "Stable"     ~ "0",
+            FSI_STATUS == "Expand"     ~ as.character(FSI_group),
+            FSI_STATUS == "Decline"    ~ as.character(FSI_group),
+            TRUE                       ~ "0"
           ),
-          fill_group = factor(fill_group, levels = fsi_group_levels)
+          fill_group = factor(fill_group, levels = fsi_group_levels),
+          # Status text for hover/click boxes — always matches the map colour.
+          # "Significant only": rFIA significance status.
+          # "All FSI values": status implied by the % FSI colour bin (ignores
+          # 95% CIs; pop-ups show a footnote saying so).
+          status_label = case_when(
+            is.na(FSI_STATUS) ~ "N/A",
+            input$colour_mode == "all" ~
+              coalesce(fsi_group_status(FSI_group), "N/A"),
+            TRUE ~ FSI_STATUS
+          )
         )
     })
     
@@ -218,36 +259,45 @@ mod_ecoprov_server <- function(id, selected_species, status_filter) {
       req(length(sp) > 1)
       
       eco_fsi_prov %>%
-        filter(species %in% sp, !is.na(FSI_group),
+        filter(species %in% sp,
                nPlots >= input$min_plots) %>%
         left_join(reg_lookup, by = "species") %>%
-        st_as_sf() %>%
         mutate(
+          FSI_group  = factor(FSI_group, levels = fsi_group_levels),
           fill_group = case_when(
-            FSI_STATUS == "Stable"  ~ "0",
-            FSI_STATUS == "Expand"  ~ FSI_group,
-            FSI_STATUS == "Decline" ~ FSI_group,
-            TRUE                    ~ "0"
+            input$colour_mode == "all" ~ as.character(FSI_group),
+            FSI_STATUS == "Stable"     ~ "0",
+            FSI_STATUS == "Expand"     ~ as.character(FSI_group),
+            FSI_STATUS == "Decline"    ~ as.character(FSI_group),
+            TRUE                       ~ "0"
           ),
           fill_group    = factor(fill_group, levels = fsi_group_levels),
-          species_label = paste0(
-            "<span style='color:", label_colour, ";'>",
-            "<i>Q. ", species, "</i></span>"
-          ),
+          species_label = {
+            nm <- name_mode()
+            lbl <- if (nm == "common") common_names[species] else paste0("<i>Q. ", species, "</i>")
+            paste0("<span style='color:", label_colour, ";'>", lbl, "</span>")
+          },
           species_label = factor(
             species_label,
-            levels = fsi_reg_df %>%
-              arrange(desc(PERC_FSI)) %>%
-              filter(species %in% sp) %>%
-              mutate(
-                lc  = case_when(
-                  FSI_STATUS == "Decline" ~ "#A50F15",
-                  FSI_STATUS == "Expand"  ~ "#08519C",
-                  TRUE ~ "#444444"),
-                lbl = paste0("<span style='color:", lc, ";'>",
-                             "<i>Q. ", species, "</i></span>")
-              ) %>%
-              pull(lbl)
+            levels = {
+              nm <- name_mode()
+              fsi_reg_df %>%
+                arrange(desc(PERC_FSI)) %>%
+                filter(species %in% sp) %>%
+                mutate(
+                  lc = case_when(
+                    FSI_STATUS == "Decline" ~ "#A50F15",
+                    FSI_STATUS == "Expand"  ~ "#08519C",
+                    TRUE ~ "#444444"),
+                  lbl = if (nm == "common") {
+                    paste0("<span style='color:", lc, ";'>",
+                           common_names[species], "</span>")
+                  } else {
+                    paste0("<span style='color:", lc, ";'>",
+                           "<i>Q. ", species, "</i></span>")
+                  }) %>%
+                pull(lbl)
+            }
           )
         )
     })
@@ -266,6 +316,9 @@ mod_ecoprov_server <- function(id, selected_species, status_filter) {
     output$leaflet_map <- renderLeaflet({
       df  <- leaflet_df()
       pal <- make_prov_pal()
+      # "All FSI values" mode: hover status gets an info marker only; the
+      # full footnote is in the click info box (more space there)
+      all_mode <- identical(input$colour_mode, "all")
       sp  <- display_species()
       
       rng_status <- fsi_reg_df$FSI_STATUS[fsi_reg_df$species == sp]
@@ -274,7 +327,7 @@ mod_ecoprov_server <- function(id, selected_species, status_filter) {
       leaflet(df) %>%
         addProviderTiles(providers$Esri.WorldGrayCanvas) %>%
         addPolygons(
-          fillColor   = ~pal(fill_group),
+          fillColor   = ~pal(as.character(fill_group)),
           fillOpacity = 0.8,
           color       = "white",
           weight      = 0.6,
@@ -283,10 +336,10 @@ mod_ecoprov_server <- function(id, selected_species, status_filter) {
             "</b> (", ECOPROVCD, ")<br>",
             "<b>% FSI:</b> ",
             ifelse(is.na(PERC_FSI), "N/A", round(PERC_FSI, 2)), "%<br>",
-            "<b>Local FSI direction:</b> ",
-            ifelse(is.na(PERC_FSI), "N/A",
-                   ifelse(PERC_FSI > 0, "Positive",
-                          ifelse(PERC_FSI < 0, "Negative", "Neutral"))), "<br>",
+            # Status that matches the map colour (see status_label in
+            # leaflet_df), not the raw sign of % FSI
+            "<b>Province status:</b> ", status_label,
+            if (all_mode) " ⓘ" else "", "<br>",
             "<b>Plots:</b> ", ifelse(is.na(nPlots), "N/A", nPlots)
           ), htmltools::HTML),
           labelOptions = labelOptions(
@@ -301,16 +354,21 @@ mod_ecoprov_server <- function(id, selected_species, status_filter) {
         ) %>%
         addLegend(
           pal      = pal,
-          values   = ~fill_group,
+          values   = factor(fsi_group_levels, levels = fsi_group_levels),
           title    = "FSI (%)",
           position = "bottomright",
-          opacity  = 0.85
+          opacity  = 0.85,
+          labFormat = labelFormat()
         ) %>%
         addControl(
           html = paste0(
             "<div style='background:white; padding:6px 10px; border-radius:4px;",
-            " font-size:13px; font-style:italic; color:", title_col, ";'>",
-            "<b>Q. ", sp, "</b> &mdash; Range-wide: ", rng_status,
+            " font-size:13px; color:", title_col, ";'>",
+            # Map title box: single name per sidebar toggle (both names wrap
+            # and overlap the range-wide line). Click info box shows both.
+            "<b>", if (name_mode() == "common") htmltools::htmlEscape(common_names[sp])
+                   else paste0("<i>Q.&nbsp;", sp, "</i>"), "</b>",
+            "<br/><span style='font-size:11px;'>Range-wide: ", rng_status, "</span>",
             "</div>"
           ),
           position = "topright"
@@ -336,7 +394,10 @@ mod_ecoprov_server <- function(id, selected_species, status_filter) {
       row <- df %>% filter(ECOPROVCD == prov_id) %>% st_drop_geometry()
       if (nrow(row) == 0) return(NULL)
       
-      sub_status <- row$FSI_STATUS[1]
+      # Displayed status matches the map colour: rFIA significance status in
+      # "Significant only" mode, % FSI bin direction in "All FSI values" mode
+      all_mode   <- identical(input$colour_mode, "all")
+      sub_status <- row$status_label[1]
       border_col <- unname(status_colours[sub_status])
       if (is.na(border_col) || is.null(border_col)) border_col <- "darkgrey"
       
@@ -351,6 +412,8 @@ mod_ecoprov_server <- function(id, selected_species, status_filter) {
         paste0("[", lo, "%, ", hi, "%]")
       }
       
+      sp       <- row$species[1]
+      
       div(
         style = paste0(
           "margin-top:10px; padding:10px 14px; border-radius:6px;",
@@ -361,6 +424,8 @@ mod_ecoprov_server <- function(id, selected_species, status_filter) {
           row$ECOPROV_NAME[1] else row$ECOPROVCD[1]),
         tags$span(style = "color:#666; font-size:11px;",
                   paste0(" (", row$ECOPROVCD[1], ")")), br(),
+        HTML(paste0("<b>Species:</b> <span style='color:", border_col, ";'>",
+                    species_full_html(sp), "</span>")), br(),
         if (!is.null(row$DIVISION_N) && !is.na(row$DIVISION_N[1]))
           tagList(tags$b("Division: "), row$DIVISION_N[1], br()),
         if (!is.null(row$DOMAIN_NAM) && !is.na(row$DOMAIN_NAM[1]))
@@ -373,13 +438,20 @@ mod_ecoprov_server <- function(id, selected_species, status_filter) {
         tags$b("95% CI: "),
         span(style = "color:#555;", ci_str), br(),
         tags$b("Province status: "),
-        span(style = paste0("color:", border_col, ";"),
-             ifelse(is.na(sub_status), "N/A", sub_status)), br(),
+        span(style = paste0("color:", border_col, ";"), sub_status),
+        if (all_mode) span(style = "color:#888; font-size:11px;",
+                           title = all_mode_status_note, icon("circle-info")),
+        br(),
         tags$b("Range-wide status: "),
         span(style = paste0("color:", range_col, ";"),
              ifelse(is.na(range_status), "N/A", range_status)), br(),
         tags$b("No. plots: "),
-        ifelse(is.na(row$nPlots[1]), "N/A", row$nPlots[1])
+        ifelse(is.na(row$nPlots[1]), "N/A", row$nPlots[1]),
+        if (all_mode) tagList(
+          br(),
+          tags$small(style = "color:#888;", icon("circle-info"), " ",
+                     all_mode_status_note)
+        )
       )
     })
     
@@ -391,21 +463,26 @@ mod_ecoprov_server <- function(id, selected_species, status_filter) {
       
       df <- if (length(sp) == 1) {
         eco_fsi_prov %>%
-          filter(species %in% sp, !is.na(FSI_group),
+          filter(species %in% sp,
                  nPlots >= input$min_plots) %>%
           left_join(reg_lookup, by = "species") %>%
-          st_as_sf() %>%
           mutate(
+            FSI_group  = factor(FSI_group, levels = fsi_group_levels),
             fill_group = case_when(
-              FSI_STATUS == "Stable"  ~ "0",
-              FSI_STATUS == "Expand"  ~ FSI_group,
-              FSI_STATUS == "Decline" ~ FSI_group,
-              TRUE                    ~ "0"
+              input$colour_mode == "all" ~ as.character(FSI_group),
+              FSI_STATUS == "Stable"     ~ "0",
+              FSI_STATUS == "Expand"     ~ as.character(FSI_group),
+              FSI_STATUS == "Decline"    ~ as.character(FSI_group),
+              TRUE                       ~ "0"
             ),
             fill_group    = factor(fill_group, levels = fsi_group_levels),
             species_label = paste0(
               "<span style='color:", label_colour, ";'>",
-              "<i>Q. ", species, "</i></span>"
+              if (name_mode() == "common")
+                common_names[species]
+              else
+                paste0("<i>Q. ", species, "</i>"),
+              "</span>"
             )
           )
       } else {
@@ -418,7 +495,17 @@ mod_ecoprov_server <- function(id, selected_species, status_filter) {
         geom_sf(data = df,  aes(fill = fill_group), colour = NA) +
         geom_sf(data = east, fill = NA, colour = "grey70", linewidth = 0.15) +
         facet_wrap(~ species_label, ncol = ncol) +
-        prov_fill_scale() +
+        scale_fill_manual(
+          values   = fsi_group_palette,
+          breaks   = fsi_group_levels,
+          labels   = c(">2","2","1.5","1","0.5","0 (NS)","-0.5","-1","-1.5","-2","<-2"),
+          na.value = if (isTRUE(input$colour_mode == "all")) "transparent" else "grey90",
+          name     = "% FSI"
+        ) +
+        ggspatial::annotation_scale(
+          location = "br", width_hint = 0.2,
+          text_cex = 0.7, line_width = 0.5
+        ) +
         theme_bw() +
         theme(
           strip.text       = ggtext::element_markdown(halign = 0.5, size = 11),
@@ -445,11 +532,11 @@ mod_ecoprov_server <- function(id, selected_species, status_filter) {
         ncol  <- if (length(sp) == 1) 1L else ncol_prov()
         nrows <- ceiling(length(sp) / ncol)
         caption <- paste0(
-          "Fig. % Forest Stability Index (FSI) per USFS ECOMAP ecological province for ",
-          "eastern US oak species. Fill colour indicates binned % FSI: blue shades represent ",
+          "Percent Forest Stability Index (% FSI) per USFS ECOMAP ecological province for ",
+          "eastern US oak species. Fill color indicates binned % FSI: blue shades represent ",
           "significantly positive FSI (expanding), red shades represent significantly negative ",
-          "FSI (declining), and grey indicates provinces where the 95% CI crosses zero ",
-          "(NS, not significant). Facet label colour indicates range-wide species status. ",
+          "FSI (declining), and gray indicates stable provinces or where the 95% CI crosses zero ",
+          "(NS, not significant). Facet label color indicates range-wide species status. ",
           "Provinces are cropped to each species\' observed range. ",
           "Only provinces with \u2265 ", input$min_plots, " FIA plots are shown. ",
           "Pretorius et al. (in prep.)"
@@ -463,6 +550,6 @@ mod_ecoprov_server <- function(id, selected_species, status_filter) {
         file.copy(tmp, file)
       }
     )
-    
+  
   })
 }

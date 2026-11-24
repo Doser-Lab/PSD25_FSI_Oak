@@ -62,12 +62,12 @@ mod_size_ui <- function(id) {
               ),
               br(),
               p(class = "text-muted", style = "font-size:12px; margin-bottom:4px;",
-                "Facet label colour = range-wide status:",
+                "Facet label color = range-wide status:",
                 br(), span(style = "color:#08519C;",  "\u25a0 Expanding"),
                 br(), span(style = "color:darkgrey;",   "\u25a0 Stable"),
                 br(), span(style = "color:#A50F15;",  "\u25a0 Declining"),
                 br(), br(),
-                "Points coloured by size-class FSI status.",
+                "Points color-coded by size-class FSI status.",
                 br(), br(),
                 icon("hand-pointer"), " Click a point to see details."
               ),
@@ -140,9 +140,9 @@ mod_size_ui <- function(id) {
               checkboxInput(ns("show_ci2"),
                             "Show 95% confidence intervals", value = FALSE),
               p(class = "text-muted", style = "font-size:12px; margin-bottom:4px;",
-                "Points coloured by size-class FSI status.",
+                "Points color-coded by size-class FSI status.",
                 br(), br(),
-                "Species name colour = range-wide status (across all size classes):",
+                "Species name color = range-wide status (across all size classes):",
                 br(), span(style = "color:#08519C;", "\u25a0 Expanding"),
                 br(), span(style = "color:darkgrey;",  "\u25a0 Stable"),
                 br(), span(style = "color:#A50F15;", "\u25a0 Declining")
@@ -169,8 +169,25 @@ mod_size_ui <- function(id) {
 
 # ── Server ────────────────────────────────────────────────────────────────────
 
-mod_size_server <- function(id, selected_species, status_filter) {
+mod_size_server <- function(id, selected_species, status_filter, name_mode = reactive("scientific")) {
   moduleServer(id, function(input, output, session) {
+    
+    # ── Update selectize choices when name mode changes ───────────────────────
+    observe({
+      nm <- name_mode()
+      ch <- if (nm == "common") {
+        setNames(all_species, common_names[all_species])
+      } else {
+        setNames(all_species, paste0("Q. ", all_species))
+      }
+      cur_sel  <- isolate(input$species_sel)
+      cur_sel2 <- isolate(input$species_sel2)
+      updateSelectizeInput(session, "species_sel",  choices = ch)
+      updateSelectizeInput(session, "species_sel",  selected = cur_sel)
+      updateSelectizeInput(session, "species_sel2", choices = ch)
+      updateSelectizeInput(session, "species_sel2", selected = cur_sel2)
+    })
+    
     
     `%||%` <- function(a, b) if (!is.null(a) && length(a) > 0) a else b
     
@@ -221,7 +238,8 @@ mod_size_server <- function(id, selected_species, status_filter) {
                                levels = intersect(species_order, sp)),
           keep_status = FSI_STATUS %in% intersect(input$status_filter,
                                                   status_filter()),
-          point_alpha = if_else(keep_status, 0.85, 0.08)
+          # Kept points fully opaque so CI bars drawn behind don't show through
+          point_alpha = if_else(keep_status, 1, 0.08)
         )
     })
     
@@ -246,13 +264,36 @@ mod_size_server <- function(id, selected_species, status_filter) {
       lc <- reg_lookup$label_colour[match(sp_levels, reg_lookup$species)]
       lc[is.na(lc)] <- "#444444"
       label_vec <- setNames(
-        paste0("<span style='color:", lc, ";'>*Q. ", sp_levels, "*</span>"),
+        paste0("<span style='color:", lc, ";'>",
+               if (name_mode() == "common")
+                 common_names[sp_levels]
+               else
+                 paste0("*Q. ", sp_levels, "*"),
+               "</span>"),
         sp_levels
       )
       
+      # CI bars are built here and added BEFORE geom_point so the points are
+      # drawn on top (ggplot draws layers in the order they are added).
+      ci_layer <- if (isTRUE(input$show_ci) && "PERC_FSI_INT" %in% names(df)) {
+        geom_errorbar(
+          data = df %>% filter(!is.na(PERC_FSI_INT)),
+          # Coloured by status (same palette as points); alpha follows the
+          # point so bars for status-filtered (dimmed) points fade too
+          aes(x      = SPSC,
+              ymin   = PERC_FSI - PERC_FSI_INT,
+              ymax   = PERC_FSI + PERC_FSI_INT,
+              colour = FSI_STATUS,
+              alpha  = I(0.6 * point_alpha)),
+          inherit.aes = FALSE, show.legend = FALSE,
+          width = 0.025, linewidth = 0.7
+        )
+      }
+
       p <- ggplot(df, aes(x = SPSC, y = PERC_FSI, color = FSI_STATUS)) +
         geom_hline(yintercept = 0, linetype = "dashed",
                    color = "grey60", linewidth = 0.7) +
+        ci_layer +
         geom_point(aes(alpha = I(point_alpha)), size = 2.5) +
         facet_wrap(
           ~ species_f, ncol = ncol, scales = "fixed",
@@ -279,18 +320,6 @@ mod_size_server <- function(id, selected_species, status_filter) {
           axis.text.x      = element_text(size = 9),
           axis.ticks.x     = element_line()
         )
-      
-      if (isTRUE(input$show_ci) && "PERC_FSI_INT" %in% names(df)) {
-        p <- p +
-          geom_errorbar(
-            data = df %>% filter(!is.na(PERC_FSI_INT)),
-            aes(x    = SPSC,
-                ymin = PERC_FSI - PERC_FSI_INT,
-                ymax = PERC_FSI + PERC_FSI_INT),
-            inherit.aes = FALSE,
-            color = "grey50", width = 0.025, alpha = 0.6
-          )
-      }
       p
     })
     
@@ -348,7 +377,8 @@ mod_size_server <- function(id, selected_species, status_filter) {
           " border-left:4px solid ", sc_col, ";",
           " background:#f8f9fa; font-size:13px;"
         ),
-        tags$b(tags$i(paste0("Q. ", row$species[1]))), br(),
+        # Always "Common name (Q. epithet)" regardless of the sidebar name mode
+        tags$b(HTML(species_full_html(row$species[1]))), br(),
         tags$b("Size percentile: "), round(row$SPSC[1], 2), br(),
         tags$b("% FSI: "),
         span(style = paste0("color:", sc_col, "; font-weight:600;"),
@@ -386,11 +416,11 @@ mod_size_server <- function(id, selected_species, status_filter) {
         ncol  <- max(1L, as.integer(input$ncol))
         nrows <- ceiling(length(unique(df$species_f)) / ncol)
         caption <- paste0(
-          "Fig. % Forest Stability Index (FSI) by tree size percentile for eastern US oak ",
+          "Percent Forest Stability Index (% FSI) by tree size percentile for eastern US oak ",
           "species. Each panel shows a single species ordered by range-wide % FSI. Points ",
-          "are colour-coded by size-class FSI status. Facet label colour indicates ",
+          "are color-coded by size-class FSI status. Facet label color indicates ",
           "range-wide status: blue = significantly expanding, red = significantly declining, ",
-          "grey = stable or NS (not significant; 95% CI crosses zero). ",
+          "gray = stable or NS (not significant; 95% CI crosses zero). ",
           "Pretorius et al. (in prep.)"
         )
         fig_width <- min(3 + ncol * 2.8, 18)
@@ -450,7 +480,7 @@ mod_size_server <- function(id, selected_species, status_filter) {
           spsc_f     = factor(round(SPSC, 2),
                               levels = sort(unique(round(SPSC, 2)))),
           tooltip    = paste0(
-            "<b><i>Q. ", species, "</i></b><br>",
+            "<b>", species_full_html(species), "</b><br>",
             "Size percentile: ", round(SPSC, 2), "<br>",
             "% FSI: ", round(PERC_FSI, 2), "%<br>",
             "95% CI: \u00b1", round(PERC_FSI_INT, 2), "%<br>",
@@ -518,13 +548,27 @@ mod_size_server <- function(id, selected_species, status_filter) {
                        color = "lightgrey", linewidth = 0.6)
       }
       
+      # CI bars added BEFORE geom_point so points are drawn on top
+      if (isTRUE(input$show_ci2)) {
+        p <- p +
+          geom_errorbarh(
+            data = df %>% filter(!is.na(PERC_FSI_INT)),
+            aes(y      = species_f,
+                xmin   = PERC_FSI - PERC_FSI_INT,
+                xmax   = PERC_FSI + PERC_FSI_INT,
+                colour = FSI_STATUS),
+            inherit.aes = FALSE, show.legend = FALSE,
+            height = 0.3, alpha = 0.6, linewidth = 0.7
+          )
+      }
+
       p <- p +
         geom_point(size = 3) +
         facet_wrap(~ spsc_label, ncol = 1, scales = "fixed") +
         scale_color_manual(values = status_colours,
                            breaks = c("Expand", "Stable", "Decline"),
                            name   = "Size-class status") +
-        scale_y_discrete(labels = function(x) paste0("Q. ", x)) +
+        scale_y_discrete(labels = function(x) species_label(x, name_mode())) +
         labs(x = "% Forest Stability Index", y = NULL) +
         theme_oak() +
         theme(
@@ -536,18 +580,6 @@ mod_size_server <- function(id, selected_species, status_filter) {
           legend.position  = "right",
           panel.spacing.y  = unit(1.2, "lines")
         )
-      
-      if (isTRUE(input$show_ci2)) {
-        p <- p +
-          geom_errorbarh(
-            data = df %>% filter(!is.na(PERC_FSI_INT)),
-            aes(y    = species_f,
-                xmin = PERC_FSI - PERC_FSI_INT,
-                xmax = PERC_FSI + PERC_FSI_INT),
-            inherit.aes = FALSE,
-            height = 0.3, alpha = 0.45, colour = "grey40"
-          )
-      }
       p
     },
     height = function() { comp_height_px() },
@@ -565,34 +597,49 @@ mod_size_server <- function(id, selected_species, status_filter) {
         n_sp <- length(unique(df$SPSC))
         
         caption <- paste0(
-          "Fig. % Forest Stability Index (FSI) per species at tree size percentile(s) ",
+          "Percent Forest Stability Index (% FSI) per species at tree size percentile(s) ",
           spsc_str, " for eastern US oak species. Each panel shows one size class; ",
-          "points are colour-coded by size-class FSI status. Species ordered ",
-          "by range-wide % FSI. NS = not significant (95% CI crosses zero). ",
+          "points are color-coded by size-class FSI status: blue indicates expanding, ",
+          "red indicates declining, and gray indicates stable (FSI not significantly ",
+          "different from zero, or FSI = 0). Species ordered by range-wide % FSI. ",
           "Pretorius et al. (in prep.)"
         )
         
+        # Mirror the interactive CI toggle in the downloaded figure: CI bars
+        # replace the lollipop segments and are drawn BEFORE the points
+        bg_layer <- if (isTRUE(input$show_ci2)) {
+          geom_errorbarh(data = df %>% filter(!is.na(PERC_FSI_INT)),
+                         aes(y = species_f,
+                             xmin = PERC_FSI - PERC_FSI_INT,
+                             xmax = PERC_FSI + PERC_FSI_INT,
+                             colour = FSI_STATUS),
+                         inherit.aes = FALSE, show.legend = FALSE,
+                         height = 0.3, alpha = 0.6, linewidth = 0.7)
+        } else {
+          geom_segment(aes(y = species_f, yend = species_f,
+                           x = 0, xend = PERC_FSI),
+                       color = "lightgrey", linewidth = 0.6)
+        }
+
         p <- df %>%
           ggplot(aes(x = PERC_FSI, y = species_f, color = FSI_STATUS)) +
           geom_vline(xintercept = 0, linetype = "dashed",
                      color = "grey60", linewidth = 0.8) +
-          geom_segment(aes(y = species_f, yend = species_f,
-                           x = 0, xend = PERC_FSI),
-                       color = "lightgrey", linewidth = 0.6) +
+          bg_layer +
           geom_point(size = 3) +
           facet_wrap(~ spsc_label, ncol = 1, scales = "fixed") +
           scale_color_manual(values = status_colours,
                              breaks = c("Expand", "Stable", "Decline"),
-                             name   = "Size-class status") +
-          scale_y_discrete(labels = function(x) paste0("Q. ", x)) +
+                             name = "Size-class status") +
+          scale_y_discrete(labels = function(x) species_label(x, name_mode())) +
           labs(x = "% Forest Stability Index", y = NULL) +
           theme_oak() +
-          theme(axis.text.y      = element_text(face = "italic", size = 9),
-                strip.text       = element_text(size = 10, face = "bold",
-                                                family = "Georgia"),
+          theme(axis.text.y = element_text(face = "italic", size = 9),
+                strip.text = element_text(size = 10, face = "bold",
+                                          family = "Georgia"),
                 strip.background = element_rect(fill = "grey96", colour = "grey85"),
-                legend.position  = "right")
-        
+                legend.position = "right")
+
         tmp <- download_plot_png(p, caption,
                                  width  = 10,
                                  height = max(4, n_sp * 3.5 + 1))
