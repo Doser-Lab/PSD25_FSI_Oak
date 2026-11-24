@@ -5,7 +5,7 @@ rm(list = ls())
 
 library(rFIA)
 
-cores <- 5
+cores <- 1
 
 # Download and read FIA data ----------------------------------------------
 
@@ -19,8 +19,8 @@ if (machine.name %in% c('pop-os', 'FLANNEL')) { # Jeff's computers
 } else if (machine.name == "FIZZY") { # Michelle's computer
   data_dir <- 'C:/Users/mpretor/Dropbox/NCSU/Ongoing_Projects/Oak_FSI_Maya/Github/Code/data/FIA_Data/'
 } else { # Hazel
-  data_dir <- "/share/doserlab/jwdoser/PSD25/data/"
-  out_dir <- "/share/doserlab/jwdoser/PSD25/results/"
+  data_dir <- "/share/doserlab/jwdoser/PSVD25/data/"
+  out_dir <- "/share/doserlab/jwdoser/PSVD25/results/"
 }
 
 states <- c('TX', 'OK', 'KS', 'MN', 'IA', 'MO', 'AR', 'LA', 'WI', 'IL', 
@@ -43,16 +43,14 @@ oak_spcd <- c("alba" = 802, "bicolor" = 804, "coccinea" = 806,
               "texana" = 828, "palustris" = 830, "phellos" = 831, 
               "prinus" = 832, "rubra" = 833, "shumardii" = 834, 
               "stellata" = 835, "velutina" = 837, "virginiana" = 838, 
-              "margarettiae" = 840, "incana" = 842, "hemisphaerica" = 8449, 
-              "buckleyi" = 8513)
+              "margarettiae" = 840, "incana" = 842)
 
 # Generate FSI by size class across the region. 
 for (value in 1:length(oak_spcd)) {
   print(paste0('FSI by size class: currently on species ', value,
                ' out of ', length(oak_spcd)))
 
-  current_betas <- readRDS(paste0(out_dir, "FSI-Regional/",
-                                  names(oak_spcd)[value], '_betas.rds'))
+  current_betas <- readRDS(paste0(out_dir, 'betas.rds'))
 
   fsi_sc <- fsi(db = fia_data,
                 nCores = cores,
@@ -62,7 +60,8 @@ for (value in 1:length(oak_spcd)) {
                 mostRecent = TRUE,
                 betas = current_betas,
                 grpBy = (SPSC),
-                treeDomain = SPCD == oak_spcd[value])
+                treeDomain = SPCD == oak_spcd[value], 
+                normalFilter = FALSE, disturbFilter = TRUE)
 
   save(fsi_sc,
        file = paste0(out_dir, "FSI-SizeClass/",

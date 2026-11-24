@@ -6,7 +6,7 @@
 #BSUB -e error_ECOPROV.%J
 # #BSUB -x
 #BSUB -R span[hosts=1]
-#BSUB -R "rusage[mem=32]"
+#BSUB -R "rusage[mem=50]"
 #BSUB -q cnr
 module load openmpi-gcc
 module load R

@@ -6,7 +6,7 @@
 #BSUB -e error_region.%J
 # #BSUB -x
 #BSUB -R span[hosts=1]
-#BSUB -R "rusage[mem=40]"
+#BSUB -R "rusage[mem=50]"
 #BSUB -q cnr
 module load openmpi-gcc
 module load R

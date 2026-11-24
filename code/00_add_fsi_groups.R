@@ -16,7 +16,7 @@ library(stringr)
 
 options(timeout = 7200)
 cores = 1
-fia_dir <- ('data/FIA_Data/')
+fia_dir <- "~/Dropbox/data/fia/" 
 
 # US states of interest
 states <- c('TX', 'OK', 'KS', 'MN', 'IA', 'MO', 'AR', 'LA', 'WI', 'IL',
@@ -25,16 +25,15 @@ states <- c('TX', 'OK', 'KS', 'MN', 'IA', 'MO', 'AR', 'LA', 'WI', 'IL',
             'NC', 'SC', 'GA', 'FL', 'NE', 'SD', 'ND')
 
 # List of species
-oak_spcd <- c(alba = (802), bicolor = (804), coccinea = (806),
-              ellipsoidalis = (809), falcata = (812), pagoda = (813),
-              imbricaria = (817), laevis = (819), laurifolia = (820),
-              lyrata = (822), macrocarpa = (823), marilandica = (824),
-              michauxii = (825), muehlenbergii = (826), nigra = (827),
-              texana = (828), palustris = (830), phellos = (831),
-              prinus = (832), rubra = (833), shumardii = (834),
-              stellata = (835), velutina = (837), virginiana = (838),
-              margarettiae = (840), minima = (841), incana = (842))
-
+oak_spcd <- c("alba" = 802, "bicolor" = 804, "coccinea" = 806, 
+              "ellipsoidalis" = 809, "falcata" = 812, "pagoda" = 813, 
+              "imbricaria" = 817, "laevis" = 819, "laurifolia" = 820, 
+              "lyrata" = 822, "macrocarpa" = 823, "marilandica" = 824, 
+              "michauxii" = 825, "muehlenbergii" = 826, "nigra" = 827, 
+              "texana" = 828, "palustris" = 830, "phellos" = 831, 
+              "prinus" = 832, "rubra" = 833, "shumardii" = 834, 
+              "stellata" = 835, "velutina" = 837, "virginiana" = 838, 
+              "margarettiae" = 840, "incana" = 842)
 
 # Create size classes -----------------------------------------------------
 
@@ -96,7 +95,7 @@ for (i in 1:length(states)) {
                  tables = c('TREE'))
   if ('SPSC' %in% names(dat$TREE)) next
   dat$TREE <- left_join(dat$TREE, spPercentiles, by = 'CN')
-  fwrite(dat$TREE, file = paste0('data/FIA_Data/',
+  fwrite(dat$TREE, file = paste0(fia_dir,
                                  states[i], '_TREE.csv'))
   rm(dat)
   gc()
@@ -123,8 +122,7 @@ for (i in 1:length(states)) {
     mutate(across(c(ECOPROVCD, ECODIVCD), as.character))
   
   # save as new $PLOTGEOM csv for each state
-  fwrite(dat$PLOTGEOM, file = paste0('data/FIA_Data/',
-                                     states[i], '_PLOTGEOM.csv'))
+  fwrite(dat$PLOTGEOM, file = paste0(fia_dir, states[i], '_PLOTGEOM.csv'))
   
   rm(dat) # to save RAM
   gc()
