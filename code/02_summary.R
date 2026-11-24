@@ -24,6 +24,33 @@ library(ragg)
 # Specify the font name here, which can slightly differ across machines
 font_name <- "LMRoman10"
 
+common_names <- c("texana" = "Nuttall oak",
+                  "shumardii" = "Shumard oak",
+                  "margarettiae" = "Sand post oak",
+                  "phellos" = "Willow oak",
+                  "imbricaria" = "Shingle oak",
+                  "muehlenbergii" = "Chinkapin oak",
+                  "pagoda" = "Cherrybark oak",
+                  "ellipsoidalis" = "Northern pin oak",
+                  "nigra" = "Water oak",
+                  "laurifolia" = "Laurel oak",
+                  "alba" = "White oak",
+                  "macrocarpa" = "Bur oak",
+                  "bicolor" = "Swamp white oak",
+                  "lyrata" = "Overcup oak",
+                  "rubra" = "Northern red oak",
+                  "michauxii" = "Swamp chestnut oak",
+                  "virginiana" = "Live oak",
+                  "stellata" = "Post oak",
+                  "palustris" = "Pin oak",
+                  "prinus" = "Chestnut oak",
+                  "falcata" = "Southern red oak",
+                  "coccinea" = "Scarlet oak",
+                  "velutina" = "Black oak",
+                  "marilandica" = "Blackjack oak",
+                  "incana" = "Bluejack oak",
+                  "laevis" = "Turkey oak")
+
 # FSI-Regional ------------------------------------------------------------
 
 # Read in regional FSI per species
@@ -42,7 +69,8 @@ fsi_reg_df <- list.files("results/FSI-Regional", "\\.rda$", full.names = TRUE) %
 # Extract species order for subsequent plots
 species_order <- fsi_reg_df %>%
   arrange(-PERC_FSI) %>% 
-  mutate(formatted_species = case_when(
+  mutate(species = common_names[species],
+         formatted_species = case_when(
     FSI_STATUS == "Decline" ~ paste0("<span style = 'color:red;'>*", species, "*</span>"),
     FSI_STATUS == "Expand" ~ paste0("<span style = 'color:blue;'>*", species, "*</span>"),
     TRUE ~ paste0("*", species, "*"))) %>%
@@ -51,15 +79,18 @@ species_order <- fsi_reg_df %>%
 # Declining species for later filtering
 decline_species <- fsi_reg_df %>%
   filter(FSI_STATUS=="Decline") %>%
+  mutate(species = common_names[species]) %>%
   pull(species)
 
 expand_species <- fsi_reg_df %>%
   filter(FSI_STATUS=="Expand") %>%
+  mutate(species = common_names[species]) %>%
   pull(species)
 
 # FSI regional plot
 fsi_reg_plot <- fsi_reg_df %>%
-  mutate(species = fct_reorder(species, PERC_FSI)) %>%
+  mutate(species = common_names[species],
+         species = fct_reorder(species, PERC_FSI)) %>%
   ggplot(aes(x = PERC_FSI, 
              y = species, 
              color = FSI_STATUS)) +
@@ -103,7 +134,8 @@ fsi_size_df <- list.files( "results/FSI-SizeClass/", "\\.rda$", full.names = TRU
 
 # Plot FSI per size class 
 fsi_sc_plot <- fsi_size_df %>%
-  mutate(formatted_species = case_when(
+  mutate(species = common_names[species],
+    formatted_species = case_when(
     species %in% decline_species ~ paste0("<span style = 'color:red;'>*", species, "*</span>"),
     species %in% expand_species ~ paste0("<span style = 'color:blue;'>*", species, "*</span>"),
     TRUE ~ paste0("*", species, "*"))) %>%
@@ -122,7 +154,8 @@ fsi_sc_plot <- fsi_size_df %>%
                      name = "") +
   theme_bw() +
   scale_x_continuous(breaks = seq(from = 0.05, to = 0.95, by = 0.2)) +
-  theme(strip.text=element_textbox_simple(halign = 0.5, size = 12, family = font_name),
+  theme(strip.text=element_textbox_simple(halign = 0.5, size = 12, family = font_name,
+                                          margin = margin(t = 3, unit = "pt")),
         axis.text = element_text(size = 12, family = font_name),
         axis.title = element_text(size = 12, family = font_name),
         legend.text = element_text(size = 12, family = font_name)) +
@@ -258,7 +291,8 @@ ggsave(filename = "figures/Figure_5.png", fsi_eco_net_plot, width = 16, height =
 
 fsi_ecosub <- eco_fsi %>%
   filter(!is.na(FSI_group)) %>%
-  mutate(Species = case_when(
+  mutate(species = common_names[species],
+    Species = case_when(
     species %in% decline_species ~ paste0("<span style = 'color:red;'>*", species, "*</span>"),
     species %in% expand_species ~ paste0("<span style = 'color:blue;'>*", species, "*</span>"),
     TRUE ~ paste0("*", species, "*")),
@@ -285,7 +319,7 @@ fsi_ecosub_plot <- ggplot() +
     na.value = NA,
     breaks = c(">2", "2", "1.5", "1", "0.5", "0", "-0.5", "-1", "-1.5", "-2", "<-2")) +
   theme_bw() +
-  theme(strip.text = element_textbox_simple(halign = 0.5, size = 12, family = font_name),
+  theme(strip.text = element_textbox_simple(halign = 0.5, size = 12, family = font_name, margin = margin(t = 3, unit = "pt")),
         panel.grid.major = element_blank(),
         panel.grid.minor = element_blank(),
         axis.text = element_blank(),
@@ -358,7 +392,8 @@ eco_fsi_count <- eco_fsi %>%
 
 fsi_ecoprov_full <- eco_fsi %>%
   filter(!is.na(FSI_group)) %>%
-  mutate(Species = case_when(
+  mutate(species = common_names[species],
+         Species = case_when(
     species %in% decline_species ~ paste0("<span style = 'color:red;'>*", species, "*</span>"),
     species %in% expand_species ~ paste0("<span style = 'color:blue;'>*", species, "*</span>"),
     TRUE ~ paste0("*", species, "*")),
@@ -407,7 +442,7 @@ fsi_ecoprov_plot <- ggplot() +
     na.value = NA,
     breaks = c(">2", "2", "1.5", "1", "0.5", "0", "-0.5", "-1", "-1.5", "-2", "<-2")) +
   theme_bw() +
-  theme(strip.text = element_textbox_simple(halign = 0.5, size = 12, family = font_name),
+  theme(strip.text = element_textbox_simple(halign = 0.5, size = 12, family = font_name, margin = margin(t = 3, unit = "pt")),
         panel.grid.major = element_blank(),
         panel.grid.minor = element_blank(),
         axis.text = element_blank(),

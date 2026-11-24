@@ -1,3 +1,12 @@
+# 00_prep_app_data.R
+# Converts raw FSI results (.rda files) and spatial data into consolidated
+# .rds files for fast loading in the Shiny app.
+#
+# Run this script ONCE from the manuscript project root (the same working
+# directory you use for 02_summary.R). It writes into oak-fsi-app/data/.
+#
+# Author: Michelle Pretorius, Jeffrey Doser
+# Adapted for Shiny app by: [your name]
 
 rm(list = ls())
 gc()
@@ -11,8 +20,10 @@ library(readxl)
 
 sf_use_s2(FALSE)
 
-app_data_dir <- "oak_shinyapp/oak-fsi-app/data"
+app_data_dir <- "oak-fsi-app/data"
 dir.create(app_data_dir, recursive = TRUE, showWarnings = FALSE)
+
+message("── 1/6  Regional FSI ──────────────────────────────────────────────")
 
 fsi_reg_df <- list.files("results/FSI-Regional", "\\.rda$", full.names = TRUE) %>%
   lapply(function(f) {
@@ -26,6 +37,9 @@ fsi_reg_df <- list.files("results/FSI-Regional", "\\.rda$", full.names = TRUE) %
   bind_rows()
 
 saveRDS(fsi_reg_df, file.path(app_data_dir, "fsi_reg.rds"))
+message("   Saved fsi_reg.rds  (", nrow(fsi_reg_df), " rows)")
+
+message("── 2/6  Size-class FSI ────────────────────────────────────────────")
 
 fsi_size_df <- list.files("results/FSI-SizeClass/", "\\.rda$", full.names = TRUE) %>%
   lapply(function(f) {
@@ -45,6 +59,9 @@ fsi_size_df <- list.files("results/FSI-SizeClass/", "\\.rda$", full.names = TRUE
   bind_rows()
 
 saveRDS(fsi_size_df, file.path(app_data_dir, "fsi_size.rds"))
+message("   Saved fsi_size.rds  (", nrow(fsi_size_df), " rows)")
+
+message("── 3/6  Ecological subsection spatial data ────────────────────────")
 
 fsi_ecosub_df <- list.files("results/FSI-ECOSUB", "\\.rda$", full.names = TRUE) %>%
   lapply(function(f) {
@@ -95,7 +112,10 @@ eco_fsi_sub <- eco_sub_raw %>%
   )
 
 saveRDS(eco_fsi_sub, file.path(app_data_dir, "eco_fsi_sub.rds"))
+message("   Saved eco_fsi_sub.rds  (", nrow(eco_fsi_sub), " rows)")
 
+# Species-count-per-subsection summary with contributing species lists
+# Store Expand/Decline counts AND the actual species names for click info
 eco_fsi_sub_species <- eco_fsi_sub %>%
   st_drop_geometry() %>%
   filter(!is.na(FSI_STATUS)) %>%
@@ -119,6 +139,9 @@ eco_fsi_sub_count <- eco_sub_raw %>%
   inner_join(eco_fsi_sub_species, by = c("ECOSUBCD", "ECOSUB_NAME"))
 
 saveRDS(eco_fsi_sub_count, file.path(app_data_dir, "eco_fsi_sub_count.rds"))
+message("   Saved eco_fsi_sub_count.rds  (", nrow(eco_fsi_sub_count), " rows)")
+
+message("── 4/6  Ecological province spatial data ──────────────────────────")
 
 fsi_ecoprov_df <- list.files("results/FSI-ECOPROV", "\\.rda$", full.names = TRUE) %>%
   lapply(function(f) {
@@ -149,8 +172,14 @@ eco_fsi_prov_full <- eco_prov_raw %>%
     FSI_STATUS = if_else(is.na(PERC_FSI), NA_character_, FSI_STATUS)
   )
 
+# Crop province polygons to each species' actual ecosub extent (expensive —
+# done here once rather than reactively in the app).
+# Use ALL subsections with a valid species record to define the extent —
+# not just those with non-NA FSI_group, which would exclude stable/NA subs
+# and produce an artificially small crop for some species (e.g. Q. incana).
+message("   Cropping province polygons to species ecosub extents...")
 species_ecosub_extent <- eco_fsi_sub %>%
-  filter(!is.na(FSI_group)) %>%
+  filter(!is.na(species)) %>%
   group_by(species) %>%
   summarise(.groups = "drop")
 
@@ -159,20 +188,34 @@ eco_fsi_prov <- sort(unique(eco_fsi_prov_full$species)) %>%
     prov_sp   <- eco_fsi_prov_full %>% filter(species == sp)
     extent_sp <- species_ecosub_extent %>% filter(species == sp)
     if (nrow(extent_sp) == 0 || nrow(prov_sp) == 0) return(NULL)
-    tryCatch(
-      st_intersection(prov_sp, st_geometry(extent_sp)) %>%
-        st_collection_extract("POLYGON"),
-      error = function(e) {
-        message("   WARNING: st_intersection failed for ", sp, ": ", e$message)
-        NULL
-      }
-    )
+    tryCatch({
+      # st_intersection shatters each province into one fragment per
+      # intersecting subsection polygon — union them back to one row per
+      # province so leaflet layerId works correctly
+      result <- st_intersection(prov_sp, st_geometry(extent_sp)) %>%
+        st_collection_extract("POLYGON")
+      # Save attributes (one unique row per ECOPROVCD) before grouping
+      attrs <- prov_sp %>%
+        st_drop_geometry() %>%
+        distinct(ECOPROVCD, .keep_all = TRUE)
+      result %>%
+        group_by(ECOPROVCD) %>%
+        summarise(geometry = st_union(geometry), .groups = "drop") %>%
+        left_join(attrs, by = "ECOPROVCD")
+    },
+    error = function(e) {
+      message("   WARNING: st_intersection failed for ", sp, ": ", e$message)
+      NULL
+    })
   }) %>%
   bind_rows() %>%
   filter(!st_is_empty(geometry)) %>%
   st_transform(crs = 5070)
 
 saveRDS(eco_fsi_prov, file.path(app_data_dir, "eco_fsi_prov.rds"))
+message("   Saved eco_fsi_prov.rds  (", nrow(eco_fsi_prov), " rows)")
+
+message("── 5/6  Eastern US state boundaries ──────────────────────────────")
 
 states_list <- c(
   "texas", "oklahoma", "kansas", "minnesota", "iowa", "missouri",
@@ -190,10 +233,16 @@ east_us <- sf::st_as_sf(maps::map("state", fill = TRUE, plot = FALSE)) %>%
   st_transform(crs = 5070)
 
 saveRDS(east_us, file.path(app_data_dir, "east_us.rds"))
+message("   Saved east_us.rds")
 
+# WGS84 version of eco_fsi_sub for leaflet (includes ECOSUB_NAME and FSI_CI)
+message("   Reprojecting eco_fsi_sub to WGS84 for leaflet...")
 eco_fsi_sub_wgs84 <- eco_fsi_sub %>%
   st_transform(crs = 4326)
 saveRDS(eco_fsi_sub_wgs84, file.path(app_data_dir, "eco_fsi_sub_wgs84.rds"))
+message("   Saved eco_fsi_sub_wgs84.rds")
+
+message("── 6/6  Trait table ───────────────────────────────────────────────")
 
 trait_df <- readxl::read_excel(
   "data/trait_summary_workbook.xlsx",
@@ -227,3 +276,11 @@ trait_df <- readxl::read_excel(
          habitat_class, notes)
 
 saveRDS(trait_df, file.path(app_data_dir, "trait_df.rds"))
+message("   Saved trait_df.rds  (", nrow(trait_df), " species)")
+
+message("── Done ───────────────────────────────────────────────────────────")
+message("All data files written to: ", normalizePath(app_data_dir))
+message(
+  "Files created:\n",
+  paste0("  • ", list.files(app_data_dir), collapse = "\n")
+)
