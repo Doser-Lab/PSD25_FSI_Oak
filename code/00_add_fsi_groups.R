@@ -95,8 +95,8 @@ for (i in 1:length(states)) {
                  tables = c('TREE'))
   if ('SPSC' %in% names(dat$TREE)) next
   dat$TREE <- left_join(dat$TREE, spPercentiles, by = 'CN')
-  fwrite(dat$TREE, file = paste0(fia_dir,
-                                 states[i], '_TREE.csv'))
+  writeFIA(setNames(list(dat$TREE), paste0(states[i], '_TREE')),
+           dir = fia_dir, nCores = cores)
   rm(dat)
   gc()
 }
@@ -121,8 +121,8 @@ for (i in 1:length(states)) {
            ECODIVCD = paste0(ECODIVCD, "D")) %>% 
     mutate(across(c(ECOPROVCD, ECODIVCD), as.character))
   
-  # save as new $PLOTGEOM csv for each state
-  fwrite(dat$PLOTGEOM, file = paste0(fia_dir, states[i], '_PLOTGEOM.csv'))
+  writeFIA(setNames(list(dat$PLOTGEOM), paste0(states[i], '_PLOTGEOM')),
+           dir = fia_dir, nCores = cores)
   
   rm(dat) # to save RAM
   gc()

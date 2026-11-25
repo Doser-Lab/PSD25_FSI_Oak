@@ -14,7 +14,7 @@ options(timeout = 7200)
 # Check computer and set directory appropriately. Change as needed
 machine.name <- Sys.info()['nodename']
 if (machine.name %in% c('pop-os', 'FLANNEL')) { # Jeff's computers
-  data_dir <- '~/Dropbox/FIA_Data/'
+  data_dir <- '~/Dropbox/data/fia/'
   out_dir <- 'results/'
 } else if (machine.name == "FIZZY") { # Michelle's computer
   data_dir <- 'C:/Users/mpretor/Dropbox/NCSU/Ongoing_Projects/Oak_FSI_Maya/Github/Code/data/FIA_Data/'
