@@ -27,8 +27,6 @@ states <- c('TX', 'OK', 'KS', 'MN', 'IA', 'MO', 'AR', 'LA', 'WI', 'IL',
             'MI', 'IN', 'OH', 'KY', 'TN', 'MS', 'AL', 'ME', 'NH', 'VT',
             'MA', 'RI', 'CT', 'NY', 'PA', 'NJ', 'DE', 'MD', 'WV', 'VA', 
             'NC', 'SC', 'GA', 'FL', 'NE', 'SD', 'ND')
-# TODO: testing
-# states <- c('KY', 'NC', 'NY', 'SD', 'OK')
 
 fia_data <- readFIA(dir = data_dir, 
                     states = states,
@@ -48,7 +46,6 @@ oak_spcd <- c("alba" = 802, "bicolor" = 804, "coccinea" = 806,
               "margarettiae" = 840, "incana" = 842)
 
 # FSI across the entire region for each species ----------------
-# TODO: note the start point here. 
 for (value in 2:length(oak_spcd)) {
   print(paste0('Regional FSI: currently on species ', value, 
                ' out of ', length(oak_spcd)))
