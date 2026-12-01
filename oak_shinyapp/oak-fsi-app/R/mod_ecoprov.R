@@ -498,7 +498,11 @@ mod_ecoprov_server <- function(id, selected_species, name_mode = reactive("scien
         scale_fill_manual(
           values   = fsi_group_palette,
           breaks   = fsi_group_levels,
-          labels   = c(">2","2","1.5","1","0.5","0 (NS)","-0.5","-1","-1.5","-2","<-2"),
+          # "NS" only applies in significance mode; in "All FSI values" mode the
+          # gray bin just means % FSI near zero
+          labels   = c(">2","2","1.5","1","0.5",
+                       if (isTRUE(input$colour_mode == "all")) "0" else "0 (NS)",
+                       "-0.5","-1","-1.5","-2","<-2"),
           na.value = if (isTRUE(input$colour_mode == "all")) "transparent" else "grey90",
           name     = "% FSI"
         ) +
@@ -531,15 +535,21 @@ mod_ecoprov_server <- function(id, selected_species, name_mode = reactive("scien
         sp    <- display_species()
         ncol  <- if (length(sp) == 1) 1L else ncol_prov()
         nrows <- ceiling(length(sp) / ncol)
+        # Colour description depends on the map colour mode
+        colour_txt <- if (identical(input$colour_mode, "all")) {
+          paste0("Color shows the % FSI estimate (rounded to the nearest 0.5%; does not ",
+                 "account for 95% CIs): blue = positive, red = negative, gray = near zero. ")
+        } else {
+          paste0("Blue = expanding, red = declining, gray = stable ",
+                 "(no significant change). ")
+        }
         caption <- paste0(
-          "Percent Forest Stability Index (% FSI) per USFS ECOMAP ecological province for ",
-          "eastern US oak species. Fill color indicates binned % FSI: blue shades represent ",
-          "significantly positive FSI (expanding), red shades represent significantly negative ",
-          "FSI (declining), and gray indicates stable provinces or where the 95% CI crosses zero ",
-          "(NS, not significant). Facet label color indicates range-wide species status. ",
-          "Provinces are cropped to each species\' observed range. ",
-          "Only provinces with \u2265 ", input$min_plots, " FIA plots are shown. ",
-          "Pretorius et al. (in prep.)"
+          "% Forest Stability Index (FSI) by ecological province for each oak species. ",
+          colour_txt,
+          "Panel title color shows range-wide status. ",
+          "Provinces are cropped to each species' observed range; only provinces with \u2265 ",
+          input$min_plots, " FIA plots are shown. ",
+          "Pretorius et al. (in review)"
         )
         tmp <- download_plot_png(
           build_static_map(),

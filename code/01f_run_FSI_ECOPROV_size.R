@@ -1,5 +1,5 @@
-# 01e_run_FSI_ECOPROV.R: script to calculate ecoprovince-specific FSI values 
-#                     for all 26 oak species. 
+# 01f_run_FSI_ECOPROV_size.R: script to calculate ecoprovince-specific FSI
+#                     values by size class for all 26 oak species.
 # Authors: Michelle Pretorius, Maya Shaver, Jeffrey W. Doser
 rm(list = ls())
 

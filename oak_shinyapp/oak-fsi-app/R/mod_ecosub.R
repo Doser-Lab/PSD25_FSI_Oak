@@ -603,7 +603,11 @@ mod_ecosub_server <- function(id, selected_species, name_mode = reactive("scient
         scale_fill_manual(
           values   = fsi_group_palette,
           breaks   = fsi_group_levels,
-          labels   = c(">2","2","1.5","1","0.5","0 (NS)","-0.5","-1","-1.5","-2","<-2"),
+          # "NS" only applies in significance mode; in "All FSI values" mode the
+          # gray bin just means % FSI near zero
+          labels   = c(">2","2","1.5","1","0.5",
+                       if (isTRUE(input$colour_mode == "all")) "0" else "0 (NS)",
+                       "-0.5","-1","-1.5","-2","<-2"),
           na.value = if (isTRUE(input$colour_mode == "all")) "transparent" else "grey90",
           name     = "% FSI"
         ) +
@@ -637,14 +641,20 @@ mod_ecosub_server <- function(id, selected_species, name_mode = reactive("scient
         sp    <- display_species()
         ncol  <- if (length(sp) == 1) 1L else ncol_sub()
         nrows <- ceiling(length(sp) / ncol)
+        # Colour description depends on the map colour mode
+        colour_txt <- if (identical(input$colour_mode, "all")) {
+          paste0("Color shows the % FSI estimate (rounded to the nearest 0.5%; does not ",
+                 "account for 95% CIs): blue = positive, red = negative, gray = near zero. ")
+        } else {
+          paste0("Blue = expanding, red = declining, gray = stable ",
+                 "(no significant change). ")
+        }
         caption <- paste0(
-          "Percent Forest Stability Index (% FSI) per USFS ECOMAP ecological subsection for ",
-          "eastern US oak species. Fill color indicates binned % FSI: blue shades represent ",
-          "significantly positive FSI (expanding), red shades represent significantly negative ",
-          "FSI (declining), and gray indicates stable subsections or where the 95% CI crosses zero ",
-          "(NS, not significant). Facet label color indicates range-wide species status. ",
+          "% Forest Stability Index (FSI) by ecological subsection for each oak species. ",
+          colour_txt,
+          "Panel title color shows range-wide status. ",
           "Only subsections with \u2265 ", input$min_plots, " FIA plots are shown. ",
-          "Pretorius et al. (in prep.)"
+          "Pretorius et al. (in review)"
         )
         tmp <- download_plot_png(
           build_static_map(),
@@ -1017,20 +1027,20 @@ mod_ecosub_server <- function(id, selected_species, name_mode = reactive("scient
         combined <- patchwork::wrap_plots(plots, ncol = length(plots))
         
         map_desc <- if (show_expand && show_decline) {
-          paste0("significantly positive FSI (expanding, panel a) and ",
-                 "significantly negative FSI (declining, panel b)")
+          "(a) significantly expanding and (b) significantly declining"
         } else if (show_expand) {
-          "significantly positive FSI (expanding)"
+          "significantly expanding"
         } else {
-          "significantly negative FSI (declining)"
+          "significantly declining"
         }
-        
+        # Gray = zero species in that category, or hidden by the count filter
+        filtered <- length(exp_sel) > 0 || length(dec_sel) > 0
+
         caption <- paste0(
-          "Number of eastern US oak species with ", map_desc,
-          " per USFS ECOMAP ecological subsection. ",
-          "Significance is determined from the absolute FSI confidence interval. ",
-          "Gray subsections indicate oak species are present but all are stable. ",
-          "Pretorius et al. (in prep.)"
+          "Number of oak species ", map_desc, " in each ecological subsection. ",
+          "Gray = no species in that category",
+          if (filtered) " or not among the selected counts" else "", ". ",
+          "Pretorius et al. (in review)"
         )
         
         fig_w    <- if (length(plots) == 2) 16 else 9

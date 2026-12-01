@@ -69,7 +69,7 @@ ui <- dashboardPage(
                      " color:#b8c7ce; font-size:10.5px; line-height:1.55;",
                      " word-wrap:break-word; white-space:normal;",
                      " margin-top:20px;"),
-      "Pretorius, Shaver, Vickers & Doser (in prep.).", tags$br(),
+      "Pretorius, Shaver, Vickers & Doser (in review).", tags$br(),
       tags$a(href = "https://doserlab.com/", target = "_blank",
              style = "color:#b8c7ce; text-decoration:underline;",
              "SEFS Lab \u2197")

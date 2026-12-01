@@ -416,12 +416,11 @@ mod_size_server <- function(id, selected_species, status_filter, name_mode = rea
         ncol  <- max(1L, as.integer(input$ncol))
         nrows <- ceiling(length(unique(df$species_f)) / ncol)
         caption <- paste0(
-          "Percent Forest Stability Index (% FSI) by tree size percentile for eastern US oak ",
-          "species. Each panel shows a single species ordered by range-wide % FSI. Points ",
-          "are color-coded by size-class FSI status. Facet label color indicates ",
-          "range-wide status: blue = significantly expanding, red = significantly declining, ",
-          "gray = stable or NS (not significant; 95% CI crosses zero). ",
-          "Pretorius et al. (in prep.)"
+          "% Forest Stability Index (FSI) by tree size percentile for each oak species",
+          if (isTRUE(input$show_ci)) ", with 95% confidence intervals" else "", ". ",
+          "Point color shows size-class status; panel title color shows range-wide status. ",
+          "Blue = expanding, red = declining, gray = stable (no significant change). ",
+          "Pretorius et al. (in review)"
         )
         fig_width <- min(3 + ncol * 2.8, 18)
         tmp <- download_plot_png(
@@ -597,12 +596,12 @@ mod_size_server <- function(id, selected_species, status_filter, name_mode = rea
         n_sp <- length(unique(df$SPSC))
         
         caption <- paste0(
-          "Percent Forest Stability Index (% FSI) per species at tree size percentile(s) ",
-          spsc_str, " for eastern US oak species. Each panel shows one size class; ",
-          "points are color-coded by size-class FSI status: blue indicates expanding, ",
-          "red indicates declining, and gray indicates stable (FSI not significantly ",
-          "different from zero, or FSI = 0). Species ordered by range-wide % FSI. ",
-          "Pretorius et al. (in prep.)"
+          "% Forest Stability Index (FSI) for each oak species at tree size percentile(s) ",
+          spsc_str,
+          if (isTRUE(input$show_ci2)) ", with 95% confidence intervals" else "", ". ",
+          "Color shows size-class status: blue = expanding, red = declining, ",
+          "gray = stable (no significant change). ",
+          "Pretorius et al. (in review)"
         )
         
         # Mirror the interactive CI toggle in the downloaded figure: CI bars

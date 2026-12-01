@@ -82,14 +82,6 @@ mod_home_ui <- function(id) {
         column(width = 8,
                h2(style = "margin-top:0; color:#222;",
                   "Multi-scale demographic analysis reveals divergent trajectories for oak species across the eastern United States"),
-               #div(style = "margin-top:6px; margin-bottom:20px;",
-               #    span(style = "font-size:16px; font-weight:600;",
-               #         "Forest Ecology and Management"),
-               #    span(style = "font-size:14px; color:#777;", " (in prep.)"),
-               #    br(),
-               #    span(style = "font-size:14px; color:#888; font-style:italic;",
-               #         "Special Issue: From Observation to Insight: Strengthening the Foundation of Forest Inventory Science")
-               #),
                div(style = "margin-bottom:20px;",
                    p(style = "font-size:13px; margin-bottom:4px;",
                      tags$b("Michelle Pretorius"),
@@ -137,11 +129,11 @@ mod_home_ui <- function(id) {
                hr(),
                p(style = "font-size:13px; color:#555;",
                  tags$i(class = "fab fa-github"),
-                 " All code associated with this manuscript will be available at: ",
-                 tags$a(href = "https://github.com/",
+                 " All code associated with this manuscript is available at: ",
+                 tags$a(href = "https://github.com/Doser-Lab/PSD25_FSI_Oak",
                         target = "_blank",
                         style = "color:#3c8dbc;",
-                        "github.com/"))
+                        "github.com/Doser-Lab/PSD25_FSI_Oak"))
         ),
         column(width = 4,
                div(style = paste0("background:#f0f4f8; border-radius:8px;",
@@ -162,7 +154,7 @@ mod_home_ui <- function(id) {
                      icon("circle-info"), " FIA data accessed via the ",
                      tags$a(href = "https://doserlab.com/files/rfia/",
                             target = "_blank", "rFIA R package"),
-                     " (v1.2.0). Ecological regions from USGS ECOMAP.")
+                     " (v1.2.1). Ecological regions from USGS ECOMAP.")
                )
         )
       )
@@ -337,9 +329,9 @@ mod_home_ui <- function(id) {
         column(width = 8,
                section_head("Manuscript"),
                ref_entry(
-                 tagList("Pretorius M., Shaver M., Vickers L.A., Doser J.W.", tags$b("(in prep.)"),
-                         "Spatial variation in oak population dynamics across the eastern ",
-                         "United States. ", tags$i("Forest Ecology and Management"), ".")),
+                 tagList("Pretorius M., Shaver M., Vickers L.A., Doser J.W. ", tags$b("(in review)."),
+                         " Multi-scale demographic analysis reveals divergent trajectories for ",
+                         "oak species across the eastern United States.")),
                
                section_head(tagList("Forest Stability Index & ", tags$code("rFIA"))),
                ref_entry(
@@ -358,7 +350,7 @@ mod_home_ui <- function(id) {
                ref_entry(
                  tagList("Doser JW, Stanke H, Finley AO (2025). ",
                          tags$code("rFIA"), ": Estimation of Forest Variables using the FIA Database. ",
-                         "R package version 1.1.0."),
+                         "R package version 1.2.1."),
                  url = "https://cran.r-project.org/package=rFIA",
                  url_label = "cran.r-project.org/package=rFIA"),
                

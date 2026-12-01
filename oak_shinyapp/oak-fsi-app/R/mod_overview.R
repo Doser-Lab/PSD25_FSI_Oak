@@ -270,11 +270,10 @@ mod_overview_server <- function(id, selected_species, name_mode = reactive("scie
       filename = function() paste0("oak_fsi_overview_", format(Sys.Date(), "%Y%m%d"), ".png"),
       content = function(file) {
         caption <- paste0(
-          "Range-wide % Forest Stability Index (FSI) per eastern US oak species. ",
-          "Points are color-coded by range-wide status: blue indicates species with ",
-          "significantly positive FSI (expanding), red indicates significantly negative FSI ",
-          "(declining), and gray indicates stable species or those whose 95% confidence ",
-          "interval crosses zero (NS, not significant). Pretorius et al. (in prep.)")
+          "Range-wide % Forest Stability Index (FSI) for each oak species",
+          if (isTRUE(input$show_ci)) ", with 95% confidence intervals" else "", ". ",
+          "Blue = expanding, red = declining, gray = stable (no significant change). ",
+          "Pretorius et al. (in review)")
         tmp <- download_plot_png(build_plot(), caption,
                                  width = 10,
                                  height = max(4, nrow(plot_df()) * 0.28 + 1),
